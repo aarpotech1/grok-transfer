@@ -578,7 +578,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.16.0";
+  var APP_VERSION = "2.17.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1384,27 +1384,50 @@
       .then(function (entry) {
         if (!entry) return null;
         if (Date.now() - (entry.savedAt || 0) > (ttl || 0)) return null;
+        cacheTouch(key); /* a hit makes this entry the most recently used */
         return entry.value;
       }).catch(function () { return null; });
+  }
+
+  /* Remember that an entry was just used, so least-recently-used goes first. */
+  function cacheTouch(key) {
+    cacheTx("readwrite", function (store) {
+      var req = store.get(key);
+      if (req && "onsuccess" in req) {
+        req.onsuccess = function () {
+          var e = req.result;
+          if (!e) return;
+          e.usedAt = Date.now();
+          e.hits = (e.hits || 1) + 1;
+          store.put(e);
+        };
+      }
+    }).catch(function () {});
   }
 
   function cachePut(key, value, ttl) {
     var bytes = 0;
     try { bytes = JSON.stringify(value).length; } catch (e) { bytes = 0; }
+    var now = Date.now();
     return cacheTx("readwrite", function (store) {
       store.put({
-        key: key, value: value, savedAt: Date.now(), bytes: bytes,
-        ttl: ttl || 3600000
+        key: key, value: value, savedAt: now, usedAt: now, hits: 1,
+        bytes: bytes, ttl: ttl || 3600000
       });
     }).then(cacheEnforce).then(renderCache).catch(function () {});
   }
 
   /* ---------- Cache cleaner: keep the right entries, drop the wrong stuff ---------- */
-  /* Pure decision: which cached entries are worth keeping right now. */
+  var cacheRuns = { runs: 0, removed: 0, removedBytes: 0, kept: 0, keptBytes: 0, at: 0 };
+
+  /* Pure decision: which cached entries are worth keeping right now.
+     Order of judgement: empty → expired → too big → least-recently-used
+     until the cache is back under the high-water mark. */
   function cacheClassify(entries, now, limits) {
     limits = limits || {};
     var maxEntry = limits.maxEntry || 512 * 1024;
     var softLimit = limits.softLimit || 1536 * 1024;
+    function lastUsed(e) { return e.usedAt || e.savedAt || 0; }
     var keep = [];
     var drop = [];
     (entries || []).forEach(function (e) {
@@ -1420,11 +1443,11 @@
       }
     });
     var total = keep.reduce(function (n, e) { return n + e.bytes; }, 0);
-    var oldestFirst = keep.slice().sort(function (a, b) { return (a.savedAt || 0) - (b.savedAt || 0); });
+    var lru = keep.slice().sort(function (a, b) { return lastUsed(a) - lastUsed(b); });
     var i = 0;
-    while (total > softLimit && i < oldestFirst.length) {
-      drop.push({ key: oldestFirst[i].key, reason: "old" });
-      total -= oldestFirst[i].bytes;
+    while (total > softLimit && i < lru.length) {
+      drop.push({ key: lru[i].key, reason: "old" });
+      total -= lru[i].bytes;
       i++;
     }
     keep = keep.filter(function (e) {
@@ -1452,6 +1475,12 @@
         });
       });
       return chain.then(function () {
+        cacheRuns.runs++;
+        cacheRuns.removed += plan.drop.length;
+        cacheRuns.removedBytes += removedBytes;
+        cacheRuns.kept = plan.keep.length;
+        cacheRuns.keptBytes = plan.keptBytes;
+        cacheRuns.at = Date.now();
         renderCache();
         return {
           kept: plan.keep.length,
@@ -1486,7 +1515,11 @@
     return cacheStats().then(function (s) {
       $("cacheInfo").textContent = "Data cache: " + s.count + " cached response(s), " +
         humanSize(s.bytes) + " of " + humanSize(CACHE_MAX_BYTES) + " cap · fresh for 5 minutes " +
-        "(commits) or 1 hour (repo lists, trees, files) · cleared on sign-out and before any push.";
+        "(commits) or 1 hour (repo lists, trees, files) · cleared on sign-out and before any push." +
+        (cacheRuns.runs
+          ? " · cleaner: " + cacheRuns.runs + " sweep(s), " + cacheRuns.removed +
+            " removed (" + humanSize(cacheRuns.removedBytes) + "), least-recently-used first."
+          : " · cleaner runs after every write and every minute.");
       return s;
     });
   }
@@ -2250,6 +2283,7 @@
     $("healthStatus").textContent = "Self-check at " + clock() + ": " + passed + "/" + tests.length +
       " passed · memory " + memCache.size() + " cached item(s)" +
       (failed.length ? " · failing: " + failed.join(", ") : "") + ".";
+    cacheClean(); /* the data cache gets swept on the same minute beat */
     return lastSelfCheck;
   }
 
@@ -3214,6 +3248,22 @@
          typeof vaultClear === "function" && typeof vaultSave === "function" &&
          typeof vaultRestore === "function" && typeof vaultAutoOn === "function", "vault helpers missing");
       eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
+    });
+
+    t("cache cleaner evicts least-recently-used first", function () {
+      var now = 100000000;
+      var entries = [
+        /* created first but used most recently: should survive */
+        { key: "hot", value: { a: 1 }, bytes: 600, savedAt: now - 9000, usedAt: now - 100, ttl: 3600000 },
+        { key: "warm", value: { a: 1 }, bytes: 600, savedAt: now - 8000, usedAt: now - 5000, ttl: 3600000 },
+        { key: "cold", value: { a: 1 }, bytes: 600, savedAt: now - 7000, usedAt: now - 6000, ttl: 3600000 }
+      ];
+      var plan = cacheClassify(entries, now, { maxEntry: 500000, softLimit: 1300 });
+      var kept = plan.keep.map(function (e) { return e.key; }).sort().join(",");
+      eq(kept, "hot,warm", "the coldest entry should be evicted, not the oldest created");
+      eq(plan.drop.length, 1, "only one entry should be dropped");
+      ok(/hot|warm/.test(kept) && kept.indexOf("cold") === -1, "cold should go");
+      ok(typeof cacheTouch === "function", "touch helper missing");
     });
 
     t("cache cleaner keeps fresh entries and drops the wrong stuff", function () {

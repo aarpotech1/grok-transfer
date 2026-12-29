@@ -151,11 +151,14 @@ oldest-first eviction, fresh for 5 minutes for commits and 1 hour for repo
 lists, trees and files). The Vault shows its size, has a **Clean data cache**
 button, and a **Clear data cache** button; the token is never stored in it.
 
-The cache cleaner decides what is "right" to keep: entries still inside their
-own lifetime, non-empty, and no larger than 512 KB stay; expired, empty,
-oversized and too-old entries (beyond a 1.5 MB soft limit, oldest first) are
-dropped. It runs automatically after every cache write and on demand, and
-reports how many were kept and what was removed and why.
+The cache cleaner decides what is "right" to keep, in this order: empty
+entries, expired ones (each entry carries its own lifetime — 5 minutes for
+commits, 1 hour otherwise), oversized ones (over 512 KB), and then the
+**least-recently-used** entries until the cache is back under a 1.5 MB
+high-water mark (3 MB hard cap). Every cache hit marks the entry as just
+used, so frequently read data survives. It runs after every cache write, on
+the minute self-check, and on demand, and the Vault reports how many sweeps
+have run and how much has been removed.
 
 ## One file, updatable
 

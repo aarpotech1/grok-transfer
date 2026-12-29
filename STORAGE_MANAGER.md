@@ -74,6 +74,30 @@ needed, and drops several when far over the limit.
   single item is larger than the tier, the plan drops everything older and
   keeps the new one.
 
+## Data cache and its cleaner
+
+GitHub GET responses are cached twice: in memory (`memCache`, session only)
+and persistently in IndexedDB (`grok-transfer-cache`, store `cache`).
+
+Entry shape: `{ key, value, savedAt, usedAt, hits, bytes, ttl }` — the TTL
+travels with the entry (5 minutes for `/commits`, 1 hour for repo lists,
+branches, trees and blobs), and every cache hit bumps `usedAt`/`hits` so the
+cleaner can tell hot data from cold.
+
+The cleaner (`cacheClassify`, pure and testable) judges in this order:
+
+1. `empty` — no value or zero bytes;
+2. `expired` — `now - savedAt > ttl`;
+3. `too big` — over 512 KB for a single response;
+4. `old` — least-recently-used entries, dropped until the kept total is back
+   under the 1.5 MB high-water mark (hard cap 3 MB).
+
+`cacheClean()` applies that plan, records run statistics (`cacheRuns`:
+sweeps, removed entries and bytes), and refreshes the Vault line. It is
+called after every cache write, from the minute self-check, and by the
+**Clean data cache** button; **Clear data cache**, sign-out and the start of
+any push empty it entirely.
+
 ## Diagnostics (storage manager)
 
 - "vault tiers: 5 GB included, 9 GB as the $1 upgrade"

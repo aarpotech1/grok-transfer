@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.16.0",
-  "released": "2026-01-21",
+  "version": "2.17.0",
+  "released": "2026-01-22",
   "notes": [
-    "Cache cleaner: keeps fresh, valid, right-sized entries and drops expired, oversized, empty and too-old ones, with its own Clean data cache button and counts."
+    "Cache cleaner system: least-recently-used eviction (entries are touched on every hit), a minute-by-minute sweep, and run statistics shown in the Vault."
   ]
 }
