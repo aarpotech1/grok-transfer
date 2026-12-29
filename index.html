@@ -206,7 +206,7 @@
     resize: vertical;
   }
   label.field { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
-  input[type="text"], input[type="password"] {
+  input[type="text"], input[type="password"], select {
     width: 100%;
     min-height: 44px;
     padding: 10px 12px;
@@ -276,8 +276,14 @@
   </nav>
 
   <section class="panel on" id="panelTo" role="tabpanel" aria-labelledby="tabTo">
-    <h2>Bundle files for Grok</h2>
-    <p class="note">Pick text files, build one Markdown document, then copy it or share it to the Grok app. Each file is fingerprinted so changes can be spotted on the way back.</p>
+    <h2 id="toTitle">Bundle files for Grok</h2>
+    <p class="note">Pick text files, build one Markdown document, then copy it or share it. Each file is fingerprinted so changes can be spotted on the way back, and every transfer can be documented on GitHub.</p>
+    <label class="field" for="toParty">Send to</label>
+    <select id="toParty">
+      <option value="Grok">Grok</option>
+      <option value="FluidMilk">FluidMilk</option>
+      <option value="Muse AI">Muse AI</option>
+    </select>
     <div class="drop" id="drop">
       Drop files here, or choose them:
       <br>
@@ -295,8 +301,14 @@
   </section>
 
   <section class="panel" id="panelFrom" role="tabpanel" aria-labelledby="tabFrom">
-    <h2>Split Grok's reply into files</h2>
-    <p class="note">Paste the bundle Grok sends back, or choose a saved bundle file. <code>=== FILE: path ===</code>, <code>### File: path</code>, or a heading / bold / <code>`path`</code> line above a fenced block all work, with any fence length or language tag — each becomes a file to save, one by one or all as a .zip.</p>
+    <h2 id="fromTitle">Split Grok's reply into files</h2>
+    <label class="field" for="fromParty">Received from</label>
+    <select id="fromParty">
+      <option value="Grok">Grok</option>
+      <option value="FluidMilk">FluidMilk</option>
+      <option value="Muse AI">Muse AI</option>
+    </select>
+    <p class="note">Paste the bundle the other app sends back, or choose a saved bundle file. <code>=== FILE: path ===</code>, <code>### File: path</code>, or a heading / bold / <code>`path`</code> line above a fenced block all work, with any fence length or language tag — each becomes a file to save, one by one or all as a .zip.</p>
     <textarea id="bundleIn" placeholder="=== FILE: notes/plan.md ===&#10;```markdown&#10;...&#10;```" aria-label="Paste bundle from Grok"></textarea>
     <div class="drop" id="loadDrop" style="margin-top:10px">
       Or choose a saved bundle file (.md / .txt):
@@ -365,7 +377,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.3.0";
+  var APP_VERSION = "2.4.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -721,7 +733,7 @@
     if (gh.auto) {
       var files = toFiles.slice();
       files.push({ path: "grok-transfer-bundle.md", text: text });
-      ghAutoSync(files, "the bundle for Grok");
+      ghAutoSync(files, "the bundle", "FluidMilk", $("toParty").value);
     }
   });
 
@@ -1042,7 +1054,7 @@
       return f;
     });
     renderFrom();
-    if (!fromRepo) ghAutoSync(fromFiles, "the reply from Grok");
+    if (!fromRepo) ghAutoSync(fromFiles, "the reply", $("fromParty").value, "FluidMilk");
   }
 
   $("splitBtn").addEventListener("click", function () {
@@ -1377,6 +1389,49 @@
     return true;
   }
 
+  /* ---------- Parties (any of the three) and the transfer log ---------- */
+  var PARTY_KEY = "grok-transfer-parties";
+  var transferLog = [];
+
+  function refreshParty() {
+    var to = $("toParty").value;
+    var from = $("fromParty").value;
+    $("toTitle").textContent = "Bundle files for " + to;
+    $("fromTitle").textContent = "Split " + from + "'s reply into files";
+    saveSettings(PARTY_KEY, { to: to, from: from });
+  }
+  $("toParty").addEventListener("change", refreshParty);
+  $("fromParty").addEventListener("change", refreshParty);
+  (function () {
+    var saved = loadSettings(PARTY_KEY);
+    if (saved.to && $("toParty").querySelector('option[value="' + saved.to + '"]')) $("toParty").value = saved.to;
+    if (saved.from && $("fromParty").querySelector('option[value="' + saved.from + '"]')) $("fromParty").value = saved.from;
+    refreshParty();
+  })();
+
+  /* Every send is noted here, and flushed to grok-transfer-log.md in the repo. */
+  function logTransfer(from, to, paths, note) {
+    var stamp = new Date().toISOString().replace(/\.\d+Z$/, "Z");
+    var names = paths.slice(0, 12).join(", ") + (paths.length > 12 ? ", …" : "");
+    var line = "- " + stamp + " — " + from + " → " + to + " — " + paths.length + " file(s)" +
+      (names ? ": " + names : "") + (note ? " (" + note + ")" : "");
+    transferLog.push(line);
+    return line;
+  }
+
+  function ghLogText() {
+    return "# Grok Transfer log\n\n" +
+      "Every transfer made with Grok Transfer is noted here, so nothing is lost.\n\n" +
+      transferLog.join("\n") + "\n";
+  }
+
+  /* Write the log to the repo so the transfer history is safe on GitHub. */
+  function ghFlushLog() {
+    if (!gh.token || !validRepo(gh.repo) || !transferLog.length) return Promise.resolve(false);
+    return ghPushFiles([{ path: "grok-transfer-log.md", text: ghLogText() }], "Documenting transfer")
+      .then(function (r) { return r.pushed > 0; });
+  }
+
   /* Everything that could go to the repository: To Grok files, the built
      bundle, and the files split in From Grok. Later entries win on clashes. */
   function ghAllFiles() {
@@ -1395,9 +1450,12 @@
   }
 
   /* Keep the repository up to date whenever a transfer happens. */
-  function ghAutoSync(files, description) {
+  function ghAutoSync(files, description, from, to) {
     if (!gh.auto || !gh.token || !validRepo(gh.repo) || !files.length) return;
+    if (from && to) logTransfer(from, to, files.map(function (f) { return f.path; }), "auto-synced");
     ghPushFiles(files, "Auto-syncing").then(function (r) {
+      return ghFlushLog().then(function () { return r; });
+    }).then(function (r) {
       ghStatus("Auto-synced " + r.pushed + " file(s) to " + gh.repo + "@" + gh.branch +
         " — " + description + " is documented on GitHub" +
         (r.failed ? " (" + r.failed + " failed)" : "") + ".");
@@ -1419,9 +1477,12 @@
       ghStatus("Split a bundle in From Grok first — those are the files that get pushed.");
       return;
     }
+    logTransfer($("fromParty").value, "GitHub", fromFiles.map(function (f) { return f.path; }), "pushed from From Grok");
     ghPushFiles(fromFiles.slice(), "Pushing").then(function (r) {
+      return ghFlushLog().then(function () { return r; });
+    }).then(function (r) {
       ghStatus("Pushed " + r.pushed + " file(s) to " + gh.repo + "@" + gh.branch +
-        (r.failed ? " (" + r.failed + " failed)" : "") + ".");
+        (r.failed ? " (" + r.failed + " failed)" : "") + " — noted in grok-transfer-log.md.");
     });
   });
 
@@ -1434,9 +1495,12 @@
     }
     var files = toFiles.slice();
     files.push({ path: "grok-transfer-bundle.md", text: bundleFor(toFiles) });
+    logTransfer("FluidMilk", $("toParty").value, files.map(function (f) { return f.path; }), "bundle pushed");
     ghPushFiles(files, "Pushing To Grok").then(function (r) {
+      return ghFlushLog().then(function () { return r; });
+    }).then(function (r) {
       ghStatus("Pushed " + r.pushed + " file(s) including the bundle to " + gh.repo + "@" + gh.branch +
-        (r.failed ? " (" + r.failed + " failed)" : "") + ".");
+        (r.failed ? " (" + r.failed + " failed)" : "") + " — noted in grok-transfer-log.md.");
     });
   });
 
@@ -1448,7 +1512,10 @@
       ghStatus("Nothing to sync yet — pick files in To Grok or split a bundle in From Grok.");
       return;
     }
+    logTransfer($("fromParty").value, $("toParty").value, files.map(function (f) { return f.path; }), "synced");
     ghPushFiles(files, "Syncing everything").then(function (r) {
+      return ghFlushLog().then(function () { return r; });
+    }).then(function (r) {
       ghStatus("Synced " + r.pushed + " file(s) to " + gh.repo + "@" + gh.branch +
         (r.failed ? " (" + r.failed + " failed)" : "") + ". Everything is documented on GitHub.");
     });
@@ -1465,6 +1532,8 @@
         $("bundleIn").value = text;
         splitAndRender(text, true);
         show("from");
+        logTransfer("GitHub", $("fromParty").value, fromFiles.map(function (f) { return f.path; }), "pulled from repo");
+        ghFlushLog();
         ghStatus("Pulled the bundle into From Grok — " + fromFiles.length + " file(s), checked against its fingerprints.");
       }).catch(function (err) {
         ghStatus(/Not Found/i.test(err.message)
@@ -1752,6 +1821,28 @@
       }
     });
 
+    t("transfer log records every send between the three", function () {
+      transferLog = [];
+      var line = logTransfer("Grok", "Muse AI", ["a.md", "b.txt"], "bundle built");
+      ok(/^- \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z — Grok → Muse AI — 2 file\(s\): a\.md, b\.txt \(bundle built\)$/.test(line),
+        "log line shape: " + line);
+      logTransfer("FluidMilk", "Grok", ["c.js"], "");
+      eq(transferLog.length, 2, "log should keep every entry");
+      var text = ghLogText();
+      ok(text.indexOf("# Grok Transfer log") === 0, "log header missing");
+      ok(text.indexOf("FluidMilk → Grok") !== -1, "second entry missing");
+      transferLog = [];
+    });
+
+    t("parties can be any of the three", function () {
+      ["Grok", "FluidMilk", "Muse AI"].forEach(function (party) {
+        eq($("toParty").querySelector('option[value="' + party + '"]').value, party, "toParty missing " + party);
+        eq($("fromParty").querySelector('option[value="' + party + '"]').value, party, "fromParty missing " + party);
+      });
+      ok($("toTitle").textContent.indexOf($("toParty").value) !== -1, "title should name the destination");
+      ok($("fromTitle").textContent.indexOf($("fromParty").value) !== -1, "title should name the source");
+    });
+
     t("github status and helpers exist", function () {
       ok(typeof ghApi === "function", "ghApi missing");
       ok(typeof ghPersist === "function", "ghPersist missing");
@@ -1772,6 +1863,7 @@
        "diagBtn", "diagOut", "updateBtn", "appVersion", "versionInfo",
        "ghToken", "ghRepo", "ghBranch", "ghSignInBtn", "ghImportBtn",
        "ghPushBtn", "ghPushToBtn", "ghSyncBtn", "ghPullBundleBtn", "ghAuto",
+       "toParty", "fromParty", "toTitle", "fromTitle",
        "ghSignOutBtn", "ghStatus"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });

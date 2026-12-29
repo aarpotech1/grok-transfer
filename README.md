@@ -15,6 +15,24 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## Parties and the transfer log
+
+Files move between any of the three — **Grok**, **FluidMilk** and **Muse AI**.
+The To Grok tab has a *Send to* choice and the From Grok tab a *Received from*
+choice (the headings follow your pick, and the choice is remembered on the
+device), so a move can go Grok → FluidMilk, FluidMilk → Muse AI, or any other
+way round.
+
+Every transfer is noted. Each send appends a line to an on-device log —
+
+```text
+- 2026-01-06T12:00:00Z — FluidMilk → Muse AI — 2 file(s): notes/plan.md, grok-transfer-bundle.md (bundle pushed)
+```
+
+— and whenever the repository is reachable (auto-sync or any push/pull) the
+log is written to `grok-transfer-log.md` in the repo, so the transfer history
+is safe on GitHub and nothing is lost.
+
 ## GitHub
 
 The **GitHub** tab signs in with a GitHub token (classic or fine-grained,

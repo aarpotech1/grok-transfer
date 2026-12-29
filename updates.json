@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.3.0",
-  "released": "2026-01-05",
+  "version": "2.4.0",
+  "released": "2026-01-06",
   "notes": [
-    "Full GitHub sync: pull files or the bundle from a repo, push To Grok or split files, sync everything, and an Auto-sync switch that documents every transfer on GitHub."
+    "Transfer between any of the three — Grok, FluidMilk or Muse AI — and every send is noted in grok-transfer-log.md on GitHub."
   ]
 }
