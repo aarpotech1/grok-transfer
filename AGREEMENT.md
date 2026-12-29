@@ -25,8 +25,8 @@ Grok and splits the bundle Grok returns back into files.
 
 ## 3. Ownership and branding
 
-1. Grok Transfer is the property of **AARPOTECH 1**. Copyright (c) 2026
-   AARPOTECH 1. All rights reserved.
+1. Grok Transfer is the property of **AARPOTECH 1**, and is brought to you by
+   AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
 2. AARPOTECH keeps the source, the bundle format and the product name.
 3. The app carries the credit "Property of AARPOTECH 1" and the FluidMilk
    look, and may state that AARPOTECH 1 works with The Big Three — FluidMilk,
