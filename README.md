@@ -15,6 +15,12 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## Study guide
+
+[BUILD_STUDY.md](BUILD_STUDY.md) maps the build function by function and links
+the official documentation behind every part of it — bundle format, SHA-256,
+ZIP, GitHub REST API, IndexedDB, Web Share and accessibility patterns.
+
 ## Vault — local storage
 
 The **Vault** tab keeps backups on the device in IndexedDB (not the tiny
