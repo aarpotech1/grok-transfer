@@ -374,6 +374,24 @@
       <input type="checkbox" id="ghAuto" style="width:20px;height:20px">
       Auto-sync: every transfer keeps the repository up to date
     </label>
+    <h3 style="font-size:14px;margin:16px 0 4px">Shared sign-in</h3>
+    <p class="note">Sign in once and the same authentication carries to all three — Grok, FluidMilk and Muse AI. Switch any of them off if you would rather it not carry there.</p>
+    <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
+      <input type="checkbox" id="ssoMaster" style="width:20px;height:20px">
+      Auto-authenticate all three
+    </label>
+    <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
+      <input type="checkbox" id="ssoGrok" style="width:20px;height:20px">
+      Grok
+    </label>
+    <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
+      <input type="checkbox" id="ssoFluidmilk" style="width:20px;height:20px">
+      FluidMilk
+    </label>
+    <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
+      <input type="checkbox" id="ssoMuse" style="width:20px;height:20px">
+      Muse AI
+    </label>
     <div class="status" id="ghStatus" role="status" aria-live="polite"></div>
   </section>
 
@@ -404,7 +422,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.5.0";
+  var APP_VERSION = "2.6.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1248,6 +1266,7 @@
   function ghVerify(auto) {
     if (!gh.token) {
       ghStatus("Save a GitHub token to work with your repositories.");
+      propagateAuth();
       return;
     }
     if (typeof fetch !== "function" || navigator.onLine === false) {
@@ -1263,9 +1282,11 @@
       ghPersist();
       ghStatus("Signed in as @" + gh.login + " · authenticity verified ✓ · " +
         formatScopes(ghScopes) + " — token kept on this device.");
+      propagateAuth();
     }).catch(function (err) {
       gh.verified = false;
       ghStatus("Token not verified (" + err.message + ") — sign in again.");
+      propagateAuth();
     });
   }
 
@@ -1307,9 +1328,11 @@
   $("ghSignOutBtn").addEventListener("click", function () {
     gh.token = "";
     gh.login = "";
+    gh.verified = false;
     $("ghToken").value = "";
     memCache.clear();
     ghPersist();
+    propagateAuth();
     ghStatus("Signed out. Token removed from this device.");
   });
 
@@ -1569,15 +1592,76 @@
       });
   });
 
-  ghInit();
-
   /* ---------- Drivers, health and automatic upkeep ---------- */
   var DRIVERS = [
-    { id: "grok", name: "Grok", version: "1.0.0", state: "unknown", last: 0 },
-    { id: "fluidmilk", name: "FluidMilk", version: "1.0.0", state: "unknown", last: 0 },
-    { id: "muse", name: "Muse AI", version: "1.0.0", state: "unknown", last: 0 }
+    { id: "grok", name: "Grok", version: "1.0.0", state: "unknown", last: 0, auth: "" },
+    { id: "fluidmilk", name: "FluidMilk", version: "1.0.0", state: "unknown", last: 0, auth: "" },
+    { id: "muse", name: "Muse AI", version: "1.0.0", state: "unknown", last: 0, auth: "" }
   ];
   var lastSelfCheck = null;
+
+  /* ---------- Shared sign-in: authenticated in one means all three ---------- */
+  var SSO_KEY = "grok-transfer-sso";
+  var sso = { enabled: true, entities: { grok: true, fluidmilk: true, muse: true } };
+
+  function loadSso() {
+    var saved = loadSettings(SSO_KEY);
+    if (typeof saved.enabled === "boolean") sso.enabled = saved.enabled;
+    if (saved.entities) {
+      ["grok", "fluidmilk", "muse"].forEach(function (id) {
+        if (typeof saved.entities[id] === "boolean") sso.entities[id] = saved.entities[id];
+      });
+    }
+    $("ssoMaster").checked = sso.enabled;
+    $("ssoGrok").checked = sso.entities.grok;
+    $("ssoFluidmilk").checked = sso.entities.fluidmilk;
+    $("ssoMuse").checked = sso.entities.muse;
+  }
+
+  function saveSso() {
+    saveSettings(SSO_KEY, sso);
+  }
+
+  function isAuthed(id) {
+    return !!(sso.enabled && sso.entities[id] && gh.token && gh.verified);
+  }
+
+  /* Carry one verified sign-in to whichever entities are switched on. */
+  function propagateAuth() {
+    if (!DRIVERS || !DRIVERS.length) return;
+    DRIVERS.forEach(function (d) {
+      if (gh.token && gh.verified) {
+        d.auth = isAuthed(d.id)
+          ? "signed in as @" + gh.login
+          : (sso.enabled && !sso.entities[d.id] ? "auto sign-in off" : "not signed in");
+      } else if (gh.token) {
+        d.auth = "not verified yet";
+      } else {
+        d.auth = "not signed in";
+      }
+    });
+    renderDrivers();
+  }
+
+  $("ssoMaster").addEventListener("change", function () {
+    sso.enabled = !!$("ssoMaster").checked;
+    saveSso();
+    propagateAuth();
+    ghStatus(sso.enabled
+      ? "Shared sign-in is on — Grok, FluidMilk and Muse AI use the same authentication."
+      : "Shared sign-in is off — each entity keeps to itself.");
+  });
+  [["ssoGrok", "grok", "Grok"], ["ssoFluidmilk", "fluidmilk", "FluidMilk"], ["ssoMuse", "muse", "Muse AI"]]
+    .forEach(function (row) {
+      $(row[0]).addEventListener("change", function () {
+        sso.entities[row[1]] = !!$(row[0]).checked;
+        saveSso();
+        propagateAuth();
+        ghStatus(sso.entities[row[1]]
+          ? row[2] + " shares your sign-in."
+          : row[2] + " will not be signed in automatically.");
+      });
+    });
 
   function clock(ts) {
     var d = ts ? new Date(ts) : new Date();
@@ -1609,7 +1693,8 @@
       ver.textContent = "driver " + d.version;
       var st = document.createElement("span");
       st.className = "dstate";
-      st.textContent = driverStateText(d) + (d.last ? " · " + clock(d.last) : "");
+      st.textContent = driverStateText(d) + (d.last ? " · " + clock(d.last) : "") +
+        (d.auth ? " · " + d.auth : "");
       row.appendChild(dot);
       row.appendChild(name);
       row.appendChild(ver);
@@ -1692,7 +1777,10 @@
   var SELF_CHECK_EVERY = 60000;
   var DRIVER_CHECK_EVERY = 300000;
   function startUpkeep() {
+    loadSso();
     renderDrivers();
+    ghInit();
+    propagateAuth();
     checkDrivers(false);
     setInterval(function () { selfCheck(); }, SELF_CHECK_EVERY);
     setInterval(function () { checkDrivers(false); }, DRIVER_CHECK_EVERY);
@@ -2034,6 +2122,44 @@
       eq(typeof selfCheck, "function", "selfCheck missing");
     });
 
+    t("shared sign-in carries to all three, and can be switched off", function () {
+      var saved = { enabled: sso.enabled, entities: {
+        grok: sso.entities.grok, fluidmilk: sso.entities.fluidmilk, muse: sso.entities.muse } };
+      var savedGh = { token: gh.token, login: gh.login, verified: gh.verified };
+      try {
+        gh.token = "t"; gh.login = "tester"; gh.verified = true;
+        sso.enabled = true;
+        sso.entities = { grok: true, fluidmilk: true, muse: true };
+        propagateAuth();
+        DRIVERS.forEach(function (d) {
+          ok(isAuthed(d.id), d.name + " should share the sign-in");
+          ok(/signed in as @tester/.test(d.auth), d.name + " auth text: " + d.auth);
+        });
+        sso.entities.muse = false;
+        propagateAuth();
+        ok(isAuthed("grok") && isAuthed("fluidmilk"), "other two should stay signed in");
+        ok(!isAuthed("muse"), "muse should be off");
+        eq(DRIVERS[2].auth, "auto sign-in off", "muse should report off");
+        sso.enabled = false;
+        propagateAuth();
+        DRIVERS.forEach(function (d) { ok(!isAuthed(d.id), d.name + " should be off with master off"); });
+      } finally {
+        sso.enabled = saved.enabled;
+        sso.entities = saved.entities;
+        gh.token = savedGh.token; gh.login = savedGh.login; gh.verified = savedGh.verified;
+        propagateAuth();
+      }
+    });
+
+    t("shared sign-in settings persist on this device", function () {
+      var key = "grok-transfer-sso-selftest";
+      saveSettings(key, { enabled: false, entities: { grok: true, fluidmilk: false, muse: true } });
+      var back = loadSettings(key);
+      eq(back.enabled, false, "master flag");
+      eq(back.entities.fluidmilk, false, "entity flag");
+      try { window.localStorage.removeItem(key); } catch (e) {}
+    });
+
     t("github status and helpers exist", function () {
       ok(typeof ghApi === "function", "ghApi missing");
       ok(typeof ghPersist === "function", "ghPersist missing");
@@ -2056,6 +2182,7 @@
        "ghPushBtn", "ghPushToBtn", "ghSyncBtn", "ghPullBundleBtn", "ghAuto",
        "toParty", "fromParty", "toTitle", "fromTitle",
        "driversBox", "driversBtn", "healthStatus",
+       "ssoMaster", "ssoGrok", "ssoFluidmilk", "ssoMuse",
        "ghSignOutBtn", "ghStatus"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });

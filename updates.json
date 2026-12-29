@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.5.0",
-  "released": "2026-01-07",
+  "version": "2.6.0",
+  "released": "2026-01-08",
   "notes": [
-    "Driver status for Grok, FluidMilk and Muse AI, memory tests, and automatic self-checks every minute with driver updates every five minutes."
+    "Shared sign-in: authenticated in one, authenticated in all three — with an on/off switch for each entity."
   ]
 }

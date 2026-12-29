@@ -15,6 +15,18 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## Shared sign-in
+
+Sign in once and the authentication carries to all three entities — Grok,
+FluidMilk and Muse AI — so being authenticated in one means being
+authenticated in the others. Each driver row shows who it is signed in as.
+
+It is on by default. **Auto-authenticate all three** is the master switch and
+below it each entity has its own switch: turn any one off and it stops
+carrying the sign-in there ("auto sign-in off"), while the others stay signed
+in. The switches are remembered on the device. Signing out clears it for all
+three; a token that has not been verified yet reads "not verified yet".
+
 ## Drivers, memory tests and automatic upkeep
 
 The footer shows a status row for each entity's driver — **Grok**,
