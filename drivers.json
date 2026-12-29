@@ -1,0 +1,9 @@
+{
+  "app": "Grok Transfer",
+  "updated": "2026-01-07",
+  "drivers": {
+    "grok": { "name": "Grok", "version": "1.0.0" },
+    "fluidmilk": { "name": "FluidMilk", "version": "1.0.0" },
+    "muse": { "name": "Muse AI", "version": "1.0.0" }
+  }
+}

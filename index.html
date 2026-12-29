@@ -242,6 +242,30 @@
     color: var(--ink);
   }
   details#aboutBox p { margin: 6px 0; max-width: 62ch; }
+  .drivers { display: grid; gap: 4px; margin: 10px 0 4px; }
+  .driver {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--card) 70%, transparent);
+    font-size: 12px;
+  }
+  .driver .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex: none;
+  }
+  .driver .dot.ok { background: var(--ok); }
+  .driver .dot.warn { background: #c98a2b; }
+  .driver .dot.fail { background: var(--bad); }
+  .driver .dname { font-weight: 600; color: var(--ink); flex: 1 1 90px; }
+  .driver .dstate { color: var(--muted); }
   footer {
     margin-top: 26px;
     padding-top: 12px;
@@ -362,9 +386,12 @@
       <p>AARPOTECH 1 owns the tool; FluidMilk contributes its name and look; Grok exchanges bundles in the agreed format; Muse AI helps test and review. Each keeps its own marks, no fees are owed, any party may end its part with notice, and the tool stays AARPOTECH 1's. This is a record of understanding, not legal advice — the full text is in AGREEMENT.md.</p>
     </details>
     Nothing leaves this device.
+    <div class="drivers" id="driversBox" aria-label="Driver status"></div>
+    <div class="status" id="healthStatus" role="status" aria-live="polite"></div>
     <div class="row">
       <button class="btn secondary small" id="diagBtn" type="button">Run diagnostics</button>
       <button class="btn secondary small" id="updateBtn" type="button">Check for updates</button>
+      <button class="btn secondary small" id="driversBtn" type="button">Check drivers now</button>
       <span class="status" id="versionInfo" style="margin:0;align-self:center">Version <span id="appVersion">?</span></span>
     </div>
     <pre id="diagOut" hidden></pre>
@@ -377,7 +404,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.4.0";
+  var APP_VERSION = "2.5.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1544,6 +1571,136 @@
 
   ghInit();
 
+  /* ---------- Drivers, health and automatic upkeep ---------- */
+  var DRIVERS = [
+    { id: "grok", name: "Grok", version: "1.0.0", state: "unknown", last: 0 },
+    { id: "fluidmilk", name: "FluidMilk", version: "1.0.0", state: "unknown", last: 0 },
+    { id: "muse", name: "Muse AI", version: "1.0.0", state: "unknown", last: 0 }
+  ];
+  var lastSelfCheck = null;
+
+  function clock(ts) {
+    var d = ts ? new Date(ts) : new Date();
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function driverStateText(d) {
+    if (d.state === "current") return "up to date";
+    if (d.state === "behind") return "update available: " + d.latest;
+    if (d.state === "offline") return "no contact";
+    if (d.state === "checking") return "contacting…";
+    return "not checked yet";
+  }
+
+  function renderDrivers() {
+    var box = $("driversBox");
+    box.innerHTML = "";
+    DRIVERS.forEach(function (d) {
+      var row = document.createElement("div");
+      row.className = "driver";
+      var dot = document.createElement("span");
+      dot.className = "dot" + (d.state === "current" ? " ok"
+        : d.state === "behind" ? " warn"
+        : d.state === "offline" ? " fail" : "");
+      var name = document.createElement("span");
+      name.className = "dname";
+      name.textContent = d.name;
+      var ver = document.createElement("span");
+      ver.textContent = "driver " + d.version;
+      var st = document.createElement("span");
+      st.className = "dstate";
+      st.textContent = driverStateText(d) + (d.last ? " · " + clock(d.last) : "");
+      row.appendChild(dot);
+      row.appendChild(name);
+      row.appendChild(ver);
+      row.appendChild(st);
+      box.appendChild(row);
+    });
+  }
+
+  function checkAppUpdate() {
+    return fetch("updates.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (res) { if (!res.ok) throw new Error("bad status"); return res.json(); })
+      .then(function (data) {
+        var latest = String(data && data.version || "");
+        if (latest && compareVersions(latest, APP_VERSION) > 0) {
+          $("versionInfo").textContent = "Version " + latest + " is available — Check for updates.";
+          return true;
+        }
+        return false;
+      }).catch(function () { return false; });
+  }
+
+  /* Ask drivers.json what version each entity (Grok, FluidMilk, Muse AI) is on. */
+  function checkDrivers(manual) {
+    if (typeof fetch !== "function" || navigator.onLine === false) {
+      DRIVERS.forEach(function (d) { if (d.state === "unknown" || d.state === "checking") d.state = "offline"; });
+      renderDrivers();
+      $("healthStatus").textContent = "Offline — drivers kept, no contact at " + clock() + ".";
+      return Promise.resolve(false);
+    }
+    DRIVERS.forEach(function (d) { d.state = "checking"; });
+    renderDrivers();
+    if (manual) $("healthStatus").textContent = "Contacting Grok, FluidMilk and Muse AI…";
+    return fetch("drivers.json?t=" + Date.now(), { cache: "no-store" })
+      .then(function (res) { if (!res.ok) throw new Error("bad status"); return res.json(); })
+      .then(function (data) {
+        var remote = (data && data.drivers) || {};
+        DRIVERS.forEach(function (d) {
+          var info = remote[d.id];
+          d.last = Date.now();
+          if (info && info.version && compareVersions(info.version, d.version) > 0) {
+            d.state = "behind";
+            d.latest = info.version;
+          } else {
+            d.state = "current";
+            if (info && info.version) d.version = info.version;
+          }
+        });
+        renderDrivers();
+        $("healthStatus").textContent = "Drivers checked at " + clock() + " — " +
+          DRIVERS.map(function (d) { return d.name + ": " + driverStateText(d); }).join(" · ") + ".";
+        return checkAppUpdate();
+      })
+      .catch(function () {
+        DRIVERS.forEach(function (d) { d.state = "offline"; });
+        renderDrivers();
+        $("healthStatus").textContent = "No contact with the driver server at " + clock() + " — drivers kept.";
+        return false;
+      });
+  }
+
+  /* Quiet self-check: run the whole diagnostic suite and report the score. */
+  function selfCheck() {
+    var tests = diagTests();
+    var passed = 0;
+    var failed = [];
+    tests.forEach(function (test) {
+      try { test.fn(); passed++; } catch (e) { failed.push(test.name); }
+    });
+    lastSelfCheck = { passed: passed, total: tests.length, at: Date.now(), failed: failed };
+    $("healthStatus").textContent = "Self-check at " + clock() + ": " + passed + "/" + tests.length +
+      " passed · memory " + memCache.size() + " cached item(s)" +
+      (failed.length ? " · failing: " + failed.join(", ") : "") + ".";
+    return lastSelfCheck;
+  }
+
+  $("driversBtn").addEventListener("click", function () { checkDrivers(true); });
+
+  /* Keep everything current on its own: self-check each minute, drivers every
+     five minutes, and again whenever the app comes back to the screen. */
+  var SELF_CHECK_EVERY = 60000;
+  var DRIVER_CHECK_EVERY = 300000;
+  function startUpkeep() {
+    renderDrivers();
+    checkDrivers(false);
+    setInterval(function () { selfCheck(); }, SELF_CHECK_EVERY);
+    setInterval(function () { checkDrivers(false); }, DRIVER_CHECK_EVERY);
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) selfCheck();
+    });
+  }
+
   /* ---------- Diagnostics ---------- */
   function diagTests() {
     var tests = [];
@@ -1822,6 +1979,7 @@
     });
 
     t("transfer log records every send between the three", function () {
+      var savedLog = transferLog.slice();
       transferLog = [];
       var line = logTransfer("Grok", "Muse AI", ["a.md", "b.txt"], "bundle built");
       ok(/^- \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z — Grok → Muse AI — 2 file\(s\): a\.md, b\.txt \(bundle built\)$/.test(line),
@@ -1831,7 +1989,7 @@
       var text = ghLogText();
       ok(text.indexOf("# Grok Transfer log") === 0, "log header missing");
       ok(text.indexOf("FluidMilk → Grok") !== -1, "second entry missing");
-      transferLog = [];
+      transferLog = savedLog;
     });
 
     t("parties can be any of the three", function () {
@@ -1841,6 +1999,39 @@
       });
       ok($("toTitle").textContent.indexOf($("toParty").value) !== -1, "title should name the destination");
       ok($("fromTitle").textContent.indexOf($("fromParty").value) !== -1, "title should name the source");
+    });
+
+    t("memory cache handles a large batch and clears", function () {
+      var saved = memCache.size();
+      memCache.clear();
+      for (var i = 0; i < 250; i++) memCache.set("k" + i, { i: i });
+      eq(memCache.size(), 250, "entries not stored");
+      eq(memCache.get("k249").i, 249, "last entry missing");
+      memCache.clear();
+      eq(memCache.size(), 0, "not cleared");
+      ok(saved >= 0, "size should be a number");
+    });
+
+    t("large content fingerprints in reasonable time", function () {
+      var big = new Array(40001).join("abcde\n"); /* ~240 KB */
+      var start = Date.now();
+      var h = sha256(big);
+      var took = Date.now() - start;
+      eq(h.length, 64, "hash length");
+      eq(sha256(big), h, "hash should be deterministic");
+      ok(took < 3000, "hashing took " + took + " ms");
+    });
+
+    t("drivers cover all three and describe their state", function () {
+      var ids = DRIVERS.map(function (d) { return d.id; });
+      eq(ids.join(","), "grok,fluidmilk,muse", "driver ids");
+      DRIVERS.forEach(function (d) {
+        ok(/^\d+\.\d+\.\d+$/.test(d.version), d.name + " version");
+        ok(driverStateText(d).length > 0, d.name + " state text");
+      });
+      ok($("driversBox"), "drivers box missing");
+      eq(typeof checkDrivers, "function", "checkDrivers missing");
+      eq(typeof selfCheck, "function", "selfCheck missing");
     });
 
     t("github status and helpers exist", function () {
@@ -1864,6 +2055,7 @@
        "ghToken", "ghRepo", "ghBranch", "ghSignInBtn", "ghImportBtn",
        "ghPushBtn", "ghPushToBtn", "ghSyncBtn", "ghPullBundleBtn", "ghAuto",
        "toParty", "fromParty", "toTitle", "fromTitle",
+       "driversBox", "driversBtn", "healthStatus",
        "ghSignOutBtn", "ghStatus"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
@@ -1901,7 +2093,14 @@
     });
   }
 
-  $("diagBtn").addEventListener("click", runDiagnostics);
+  $("diagBtn").addEventListener("click", function () {
+    runDiagnostics();
+    var passed = $("diagOut").textContent.match(/^(\d+\/\d+) passed/);
+    $("healthStatus").textContent = "Diagnostics at " + clock() + ": " + (passed ? passed[1] : "?") +
+      " passed · memory " + memCache.size() + " cached item(s).";
+  });
+
+  startUpkeep();
 
   renderTo();
 })();

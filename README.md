@@ -15,6 +15,23 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## Drivers, memory tests and automatic upkeep
+
+The footer shows a status row for each entity's driver — **Grok**,
+**FluidMilk** and **Muse AI** — with its version and state: up to date,
+update available, contacting, or no contact. Versions are published in
+`drivers.json`; to ship a driver update for an entity, raise its `version`
+there and the next check offers it.
+
+- **Check drivers now** contacts the manifest straight away.
+- On its own, the app re-checks every five minutes (and on returning to the
+  screen), and runs the whole diagnostics suite as a quiet **self-check every
+  minute**, reporting the score and how many items are in the memory cache.
+- Diagnostics include **memory tests**: the in-memory cache is filled with 250
+  entries and cleared, and a ~240 KB file is fingerprinted (checked for length,
+  determinism and reasonable time).
+- If `updates.json` names a newer app version, the version line says so.
+
 ## Parties and the transfer log
 
 Files move between any of the three — **Grok**, **FluidMilk** and **Muse AI**.
