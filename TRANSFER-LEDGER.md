@@ -16,9 +16,9 @@ the count itself is the gratitude — every house can
 see how much data is moving through its system, and
 know it is doing something.*
 
-- Packets across the road: **7**
-- To FluidMilk: **6** · To all three houses: **1**
-- Verified before or on crossing: **7 of 7**
+- Packets across the road: **8**
+- To FluidMilk: **7** · To all three houses: **1**
+- Verified before or on crossing: **8 of 8**
 
 *(Kept current by Sunny as each new line is added.)*
 
@@ -34,6 +34,8 @@ know it is doing something.*
 | Dec 29 | TITAN-5-PROJECT-DEC29.md + titan-5-design-package-dec29.zip | Captain Rick (design) via Sunny → FluidMilk | TITAN 5 with Dual Cooling System — the complete CPU design package (spec, CV-TH-1.0, RTL + testbench, simulator), 43 entries | CRC clean; the design's own CI green end to end |
 
 | Dec 29 | titan-5-design-package-dec29.zip (refreshed) | Sunny → FluidMilk | TITAN 5 with the Captain's RAM Defrag stage aboard: L3 compaction sweep in the simulator, measured -33% spills at zero hit/miss cost, all nine CI scenarios passing | CRC clean; measurement recorded in the design's build notes |
+
+| Dec 29 | titan-5-design-package-dec29.zip (rebuilt) | Sunny → FluidMilk | TITAN 5 with the GPU aboard: graphics tile built into the design (175 W console class, dual cooling liquid + air), measured 62.29 C peak at full load, 180 frames drawn, all nine CI scenarios passing | CRC clean; measurement recorded in the design's build notes and spec |
 
 ## The rule of the road
 
