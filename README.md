@@ -25,6 +25,23 @@ back to a selection copy when the async clipboard API is blocked.
 styles, zip contents and CRC, path safety, UI wiring) and reports PASS/FAIL
 per check. Nothing is sent anywhere.
 
+## Identification and integrity
+
+Every file is fingerprinted with SHA-256 on the device. The built bundle
+carries a manifest in an invisible Markdown comment:
+
+```text
+<!-- GROK-TRANSFER-MANIFEST sha256
+notes/plan.md	1234	<sha256 hex>
+-->
+```
+
+Because it is a plain comment, Grok, FreeMilk and Muse AI pass it through
+untouched. When a bundle is split back, each file's fingerprint is checked
+against the manifest: ✓ verified, ✗ changed since the bundle was built, or
+unmarked when the bundle had no manifest. Nothing is uploaded — the SHA-256
+is computed in the page itself, so it works on every platform.
+
 ## Bundle format
 
 ```text

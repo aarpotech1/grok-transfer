@@ -120,6 +120,14 @@
   }
   ul.files li span.path { flex: 1; }
   ul.files li span.size { color: var(--muted); white-space: nowrap; }
+  ul.files li span.fp {
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+  ul.files li span.fp.ok { color: #2e7d32; }
+  ul.files li span.fp.fail { color: #b3261e; }
   ul.files li button {
     border: 1px solid var(--line);
     background: transparent;
@@ -275,7 +283,10 @@
       p.textContent = f.path;
       var s = document.createElement("span");
       s.className = "size";
-      s.textContent = humanSize(f.text.length);
+      s.textContent = humanSize(utf8(f.text).length);
+      var id = document.createElement("span");
+      id.className = "fp";
+      id.textContent = "sha " + shortHash(sha256(f.text));
       var b = document.createElement("button");
       b.textContent = "remove";
       b.addEventListener("click", function () {
@@ -283,6 +294,7 @@
         renderTo();
       });
       li.appendChild(p);
+      li.appendChild(id);
       li.appendChild(s);
       li.appendChild(b);
       list.appendChild(li);
@@ -351,6 +363,92 @@
     return new Array(longest + 2).join("`");
   }
 
+  /* ---------- Identification & security: fingerprints and integrity ---------- */
+  var SHA256_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+  ];
+
+  function rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+
+  /* Pure-JS SHA-256 so it works in every browser, webview and platform. */
+  function sha256(text) {
+    var msg = utf8(text);
+    var len = msg.length;
+    var total = (((len + 9) + 63) >> 6) << 6;
+    var buf = new Uint8Array(total);
+    buf.set(msg, 0);
+    buf[len] = 0x80;
+    var view = new DataView(buf.buffer);
+    view.setUint32(total - 8, Math.floor(len / 536870912), false);
+    view.setUint32(total - 4, (len << 3) >>> 0, false);
+
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var w = new Uint32Array(64);
+    for (var off = 0; off < total; off += 64) {
+      var i;
+      for (i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4, false);
+      for (i = 16; i < 64; i++) {
+        var s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        var s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3],
+          e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        var ch = (e & f) ^ (~e & g);
+        var t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + maj) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0;
+        d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0;
+      H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0;
+      H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    var hex = "";
+    for (var k = 0; k < 8; k++) hex += ("00000000" + H[k].toString(16)).slice(-8);
+    return hex;
+  }
+
+  function shortHash(hash) { return hash.slice(0, 12); }
+
+  var MANIFEST_OPEN = "<!-- GROK-TRANSFER-MANIFEST sha256";
+  var MANIFEST_CLOSE = "-->";
+
+  function manifestFor(list) {
+    var lines = [MANIFEST_OPEN];
+    list.forEach(function (f) {
+      lines.push(safePath(f.path) + "\t" + utf8(f.text).length + "\t" + sha256(f.text));
+    });
+    lines.push(MANIFEST_CLOSE);
+    return lines.join("\n");
+  }
+
+  function readManifest(text) {
+    var map = {};
+    var m = text.match(/<!--\s*GROK-TRANSFER-MANIFEST[^\n]*\n([\s\S]*?)-->/);
+    if (!m) return map;
+    m[1].split("\n").forEach(function (line) {
+      var parts = line.split("\t");
+      if (parts.length >= 3) {
+        map[safePath(parts[0].trim())] = { size: parseInt(parts[1], 10), hash: parts[2].trim() };
+      }
+    });
+    return map;
+  }
+
   function bundleFor(list) {
     var parts = [
       "# Grok Transfer bundle",
@@ -359,6 +457,10 @@
       "Send the files back in this same format.",
       ""
     ];
+    if (list.length) {
+      parts.push(manifestFor(list));
+      parts.push("");
+    }
     list.forEach(function (f) {
       var fence = fenceFor(f.text);
       parts.push("=== FILE: " + f.path + " ===");
@@ -653,6 +755,7 @@
   function renderFrom() {
     var list = $("fromList");
     list.innerHTML = "";
+    var verified = 0, changed = 0;
     fromFiles.forEach(function (f) {
       var li = document.createElement("li");
       var p = document.createElement("span");
@@ -660,24 +763,51 @@
       p.textContent = f.path;
       var s = document.createElement("span");
       s.className = "size";
-      s.textContent = humanSize(f.text.length);
+      s.textContent = humanSize(utf8(f.text).length);
+      var id = document.createElement("span");
+      id.className = "fp";
+      id.textContent = "sha " + shortHash(f.hash) +
+        (f.state === "verified" ? " ✓" : f.state === "changed" ? " ✗" : "");
+      if (f.state === "verified") { id.className += " ok"; verified++; }
+      if (f.state === "changed") { id.className += " fail"; changed++; }
       var b = document.createElement("button");
       b.textContent = "download";
       b.addEventListener("click", function () { download(f); });
       li.appendChild(p);
+      li.appendChild(id);
       li.appendChild(s);
       li.appendChild(b);
       list.appendChild(li);
     });
     $("saveAllBtn").disabled = fromFiles.length === 0;
-    $("fromStatus").textContent = fromFiles.length
-      ? fromFiles.length + " file(s) found. In FreeMilk, ask for them to be placed in the project, or save them and add them with + in Files."
-      : "No files found. Paste a bundle from Grok first.";
+    if (!fromFiles.length) {
+      $("fromStatus").textContent = "No files found. Paste a bundle from Grok first.";
+    } else if (changed) {
+      $("fromStatus").textContent = fromFiles.length + " file(s) — " + verified +
+        " verified, " + changed + " changed since the bundle was built. Save them and add them with + in Files.";
+    } else if (verified) {
+      $("fromStatus").textContent = fromFiles.length + " file(s) — all " + verified +
+        " verified against the bundle's fingerprints. In FreeMilk, ask for them to be placed in the project, or save them and add them with + in Files.";
+    } else {
+      $("fromStatus").textContent = fromFiles.length +
+        " file(s) found (no fingerprints in this bundle). In FreeMilk, ask for them to be placed in the project, or save them and add them with + in Files.";
+    }
+  }
+
+  /* Split, fingerprint every file and check it against the bundle manifest. */
+  function splitAndRender(text) {
+    var manifest = readManifest(text);
+    fromFiles = parseBundle(text).map(function (f) {
+      f.hash = sha256(f.text);
+      var known = manifest[f.path];
+      f.state = !known ? "new" : (known.hash === f.hash ? "verified" : "changed");
+      return f;
+    });
+    renderFrom();
   }
 
   $("splitBtn").addEventListener("click", function () {
-    fromFiles = parseBundle($("bundleIn").value || "");
-    renderFrom();
+    splitAndRender($("bundleIn").value || "");
   });
 
   $("bundlePicker").addEventListener("change", function (e) {
@@ -687,8 +817,7 @@
     var reader = new FileReader();
     reader.onload = function () {
       $("bundleIn").value = String(reader.result || "");
-      fromFiles = parseBundle($("bundleIn").value);
-      renderFrom();
+      splitAndRender($("bundleIn").value);
     };
     reader.onerror = function () {
       $("fromStatus").textContent = "That bundle file could not be read.";
@@ -823,6 +952,36 @@
       eq(data, "first\n", "first entry data");
       var crc = view.getUint32(14, true);
       eq(crc, crc32(utf8("first\n")), "crc mismatch");
+    });
+
+    t("sha256 matches the standard vectors", function () {
+      eq(sha256(""), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "empty");
+      eq(sha256("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "abc");
+      eq(sha256("hello world"), "b94d27b9934d3e08a52e52d7da7dabfac484efe37a5380ee9088f7ace2efcde9", "hello world");
+    });
+
+    t("bundle carries a manifest that verifies", function () {
+      var src = [{ path: "notes/plan.md", text: "# Plan\n" }];
+      var b = bundleFor(src);
+      var manifest = readManifest(b);
+      ok(manifest["notes/plan.md"], "manifest entry missing");
+      eq(manifest["notes/plan.md"].hash, sha256("# Plan\n"), "manifest hash");
+      var back = parseBundle(b)[0];
+      eq(sha256(back.text), manifest[back.path].hash, "round trip verifies");
+    });
+
+    t("tampering with a file is detected", function () {
+      var b = bundleFor([{ path: "a.txt", text: "original\n" }]);
+      var tampered = b.replace("original", "tampered");
+      var manifest = readManifest(tampered);
+      var out = parseBundle(tampered)[0];
+      ok(sha256(out.text) !== manifest["a.txt"].hash, "tamper not detected");
+    });
+
+    t("manifest is invisible to Markdown renderers", function () {
+      var b = bundleFor([{ path: "a.txt", text: "x\n" }]);
+      ok(b.indexOf("<!-- GROK-TRANSFER-MANIFEST") !== -1, "manifest missing");
+      ok(b.indexOf("-->") !== -1, "manifest not closed");
     });
 
     t("save and copy paths exist", function () {
