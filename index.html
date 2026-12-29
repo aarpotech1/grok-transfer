@@ -205,6 +205,17 @@
     line-height: 1.5;
     resize: vertical;
   }
+  label.field { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+    font-size: 15px;
+  }
   .status { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 18px; }
   pre#diagOut {
     margin: 10px 0 0;
@@ -261,6 +272,7 @@
   <nav class="tabs" role="tablist" aria-label="Transfer direction">
     <button id="tabTo" role="tab" type="button" aria-selected="true" aria-controls="panelTo">To Grok</button>
     <button id="tabFrom" role="tab" type="button" aria-selected="false" aria-controls="panelFrom" tabindex="-1">From Grok</button>
+    <button id="tabGh" role="tab" type="button" aria-selected="false" aria-controls="panelGh" tabindex="-1">GitHub</button>
   </nav>
 
   <section class="panel on" id="panelTo" role="tabpanel" aria-labelledby="tabTo">
@@ -300,6 +312,24 @@
     <div class="status" id="fromStatus" role="status" aria-live="polite"></div>
   </section>
 
+  <section class="panel" id="panelGh" role="tabpanel" aria-labelledby="tabGh">
+    <h2>Work with GitHub</h2>
+    <p class="note">Sign in with a GitHub token once and it stays on this device. Then pull a repository's text files into a bundle for Grok, or push the files you split back to a repository. Your token is only ever sent to api.github.com.</p>
+    <label class="field" for="ghToken">GitHub token (stored on this device only)</label>
+    <input type="password" id="ghToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
+    <label class="field" for="ghRepo">Repository (owner/repo)</label>
+    <input type="text" id="ghRepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="aarpotech1/grok-transfer">
+    <label class="field" for="ghBranch">Branch</label>
+    <input type="text" id="ghBranch" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="main" value="main">
+    <div class="row">
+      <button class="btn" id="ghSignInBtn" type="button">Sign in</button>
+      <button class="btn secondary" id="ghImportBtn" type="button">Import files from repo</button>
+      <button class="btn secondary" id="ghPushBtn" type="button">Push split files to repo</button>
+      <button class="btn secondary" id="ghSignOutBtn" type="button">Sign out</button>
+    </div>
+    <div class="status" id="ghStatus" role="status" aria-live="polite"></div>
+  </section>
+
   <footer>
     <details id="aboutBox">
       <summary>About, credits and agreement</summary>
@@ -324,7 +354,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.0.0";
+  var APP_VERSION = "2.1.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -389,26 +419,34 @@
   });
 
   /* ---------- Tabs ---------- */
+  var TABS = ["To", "From", "Gh"];
+  var TAB_KEYS = ["to", "from", "gh"];
   function show(which) {
-    var to = which === "to";
-    $("tabTo").setAttribute("aria-selected", to ? "true" : "false");
-    $("tabFrom").setAttribute("aria-selected", to ? "false" : "true");
-    $("tabTo").tabIndex = to ? 0 : -1;
-    $("tabFrom").tabIndex = to ? -1 : 0;
-    $("panelTo").className = "panel" + (to ? " on" : "");
-    $("panelFrom").className = "panel" + (to ? "" : " on");
+    var idx = TAB_KEYS.indexOf(which);
+    if (idx === -1) idx = 0;
+    TABS.forEach(function (name, i) {
+      var on = i === idx;
+      var tab = $("tab" + name);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.tabIndex = on ? 0 : -1;
+      $("panel" + name).className = "panel" + (on ? " on" : "");
+    });
   }
   function tabKeys(e) {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    var toTo = document.activeElement !== $("tabTo");
-    show(toTo ? "to" : "from");
-    (toTo ? $("tabTo") : $("tabFrom")).focus();
+    var current = 0;
+    TABS.forEach(function (name, i) {
+      if ($("tab" + name).getAttribute("aria-selected") === "true") current = i;
+    });
+    var next = (current + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length;
+    show(TAB_KEYS[next]);
+    $("tab" + TABS[next]).focus();
   }
-  $("tabTo").addEventListener("click", function () { show("to"); });
-  $("tabFrom").addEventListener("click", function () { show("from"); });
-  $("tabTo").addEventListener("keydown", tabKeys);
-  $("tabFrom").addEventListener("keydown", tabKeys);
+  TABS.forEach(function (name, i) {
+    $("tab" + name).addEventListener("click", function () { show(TAB_KEYS[i]); });
+    $("tab" + name).addEventListener("keydown", tabKeys);
+  });
 
   /* ---------- To Grok ---------- */
   var toFiles = [];
@@ -432,7 +470,7 @@
       s.textContent = humanSize(utf8(f.text).length);
       var id = document.createElement("span");
       id.className = "fp";
-      id.textContent = "sha " + shortHash(sha256(f.text));
+      id.textContent = "sha " + shortHash(fileHash(f));
       var b = document.createElement("button");
       b.textContent = "remove";
       b.addEventListener("click", function () {
@@ -476,6 +514,11 @@
     return text.indexOf("\u0000") !== -1 || text.indexOf("\uFFFD") !== -1;
   }
 
+  function addTextFile(path, text) {
+    var taken = toFiles.map(function (f) { return f.path; });
+    toFiles.push({ path: uniquePath(path, taken), text: text });
+  }
+
   function addFiles(fileList) {
     var picked = Array.prototype.slice.call(fileList);
     if (!picked.length) return;
@@ -496,11 +539,7 @@
       reader.onload = function () {
         var text = String(reader.result || "");
         if (looksBinary(text)) binary++;
-        var taken = toFiles.map(function (f) { return f.path; });
-        toFiles.push({
-          path: uniquePath(file.webkitRelativePath || file.name, taken),
-          text: text
-        });
+        addTextFile(file.webkitRelativePath || file.name, text);
         finish();
       };
       reader.onerror = function () {
@@ -601,13 +640,19 @@
 
   function shortHash(hash) { return hash.slice(0, 12); }
 
+  /* Fingerprint each file once and remember it in memory. */
+  function fileHash(f) {
+    if (!f._hash) f._hash = sha256(f.text);
+    return f._hash;
+  }
+
   var MANIFEST_OPEN = "<!-- GROK-TRANSFER-MANIFEST sha256";
   var MANIFEST_CLOSE = "-->";
 
   function manifestFor(list) {
     var lines = [MANIFEST_OPEN];
     list.forEach(function (f) {
-      lines.push(safePath(f.path) + "\t" + utf8(f.text).length + "\t" + sha256(f.text));
+      lines.push(safePath(f.path) + "\t" + utf8(f.text).length + "\t" + fileHash(f));
     });
     lines.push(MANIFEST_CLOSE);
     return lines.join("\n");
@@ -943,7 +988,7 @@
       s.textContent = humanSize(utf8(f.text).length);
       var id = document.createElement("span");
       id.className = "fp";
-      id.textContent = "sha " + shortHash(f.hash) +
+      id.textContent = "sha " + shortHash(f.hash || fileHash(f)) +
         (f.state === "verified" ? " ✓" : f.state === "changed" ? " ✗" : "");
       if (f.state === "verified") { id.className += " ok"; verified++; }
       if (f.state === "changed") { id.className += " fail"; changed++; }
@@ -975,7 +1020,7 @@
   function splitAndRender(text) {
     var manifest = readManifest(text);
     fromFiles = parseBundle(text).map(function (f) {
-      f.hash = sha256(f.text);
+      f.hash = fileHash(f);
       var known = manifest[f.path];
       f.state = !known ? "new" : (known.hash === f.hash ? "verified" : "changed");
       return f;
@@ -1034,6 +1079,251 @@
       $("fromStatus").textContent = "Zip failed — downloading each file instead.";
     }
   });
+
+  /* ---------- In-memory cache (nothing is written to disk) ---------- */
+  var memCache = (function () {
+    var store = {};
+    return {
+      get: function (key) { return store[key]; },
+      has: function (key) { return Object.prototype.hasOwnProperty.call(store, key); },
+      set: function (key, value) { store[key] = value; return value; },
+      remove: function (key) { delete store[key]; },
+      clear: function () { store = {}; },
+      size: function () { return Object.keys(store).length; }
+    };
+  })();
+
+  /* ---------- GitHub (sign-in token kept on this device) ---------- */
+  var GH_KEY = "grok-transfer-github";
+  var gh = { token: "", repo: "", branch: "main", login: "" };
+
+  function loadSettings(key) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      return raw ? (JSON.parse(raw) || {}) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveSettings(key, obj) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(obj));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function validRepo(name) {
+    return /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(name || "").trim());
+  }
+
+  function b64encode(text) {
+    var bytes = utf8(text);
+    var bin = "";
+    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function b64decode(b64) {
+    var bin = atob(String(b64 || "").replace(/\s+/g, ""));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (window.TextDecoder) return new TextDecoder().decode(bytes);
+    var s = "";
+    for (i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return decodeURIComponent(escape(s));
+  }
+
+  function ghApi(path, opts) {
+    opts = opts || {};
+    var headers = {
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    };
+    if (gh.token) headers["Authorization"] = "Bearer " + gh.token;
+    var init = { method: opts.method || "GET", headers: headers, cache: "no-store" };
+    if (opts.body) {
+      headers["Content-Type"] = "application/json";
+      init.body = JSON.stringify(opts.body);
+    }
+    if (typeof fetch !== "function") {
+      return Promise.reject(new Error("Network is not available here"));
+    }
+    var method = opts.method || "GET";
+    var cacheKey = "gh:" + path;
+    if (method === "GET" && !opts.fresh && memCache.has(cacheKey)) {
+      return Promise.resolve(memCache.get(cacheKey));
+    }
+    return fetch("https://api.github.com" + path, init).then(function (res) {
+      return res.text().then(function (t) {
+        var data = null;
+        try { data = t ? JSON.parse(t) : null; } catch (e) { data = null; }
+        if (!res.ok) {
+          var msg = data && data.message ? data.message : ("HTTP " + res.status);
+          throw new Error(msg);
+        }
+        if (method === "GET") memCache.set(cacheKey, data);
+        return data;
+      });
+    });
+  }
+
+  function ghPersist() {
+    saveSettings(GH_KEY, { token: gh.token, repo: gh.repo, branch: gh.branch, login: gh.login });
+  }
+
+  function ghStatus(text) { $("ghStatus").textContent = text; }
+
+  function ghInit() {
+    var saved = loadSettings(GH_KEY);
+    gh.token = saved.token || "";
+    gh.repo = saved.repo || "";
+    gh.branch = saved.branch || "main";
+    gh.login = saved.login || "";
+    $("ghToken").value = gh.token;
+    $("ghRepo").value = gh.repo;
+    $("ghBranch").value = gh.branch;
+    if (gh.token) {
+      ghStatus(gh.login
+        ? "Signed in as @" + gh.login + " — token kept on this device."
+        : "Token saved on this device. Tap Sign in to check it.");
+    } else {
+      ghStatus("Save a GitHub token to work with your repositories.");
+    }
+  }
+
+  $("ghSignInBtn").addEventListener("click", function () {
+    gh.token = $("ghToken").value.trim();
+    gh.repo = $("ghRepo").value.trim();
+    gh.branch = $("ghBranch").value.trim() || "main";
+    if (!gh.token) {
+      ghStatus("Enter a GitHub token first.");
+      return;
+    }
+    if (gh.repo && !validRepo(gh.repo)) {
+      ghStatus("Repository must look like owner/repo.");
+      return;
+    }
+    ghPersist();
+    ghStatus("Checking token…");
+    ghApi("/user").then(function (user) {
+      gh.login = user && user.login ? user.login : "";
+      ghPersist();
+      ghStatus("Signed in as @" + gh.login + " — token kept on this device.");
+    }).catch(function (err) {
+      ghStatus("Sign-in failed: " + err.message);
+    });
+  });
+
+  $("ghSignOutBtn").addEventListener("click", function () {
+    gh.token = "";
+    gh.login = "";
+    $("ghToken").value = "";
+    memCache.clear();
+    ghPersist();
+    ghStatus("Signed out. Token removed from this device.");
+  });
+
+  var TEXT_EXT = /\.(md|markdown|txt|json|js|mjs|cjs|ts|tsx|jsx|html|htm|css|scss|py|rb|go|rs|java|kt|swift|sh|bash|zsh|c|h|cpp|hpp|cs|php|sql|yml|yaml|toml|ini|cfg|csv|xml|svg|gitignore|plist)$/i;
+
+  $("ghImportBtn").addEventListener("click", function () {
+    gh.repo = $("ghRepo").value.trim();
+    gh.branch = $("ghBranch").value.trim() || "main";
+    ghPersist();
+    if (!gh.token) { ghStatus("Sign in with a GitHub token first."); return; }
+    if (!validRepo(gh.repo)) { ghStatus("Repository must look like owner/repo."); return; }
+    ghStatus("Listing files in " + gh.repo + "@" + gh.branch + "…");
+    ghApi("/repos/" + gh.repo + "/git/trees/" + encodeURIComponent(gh.branch) + "?recursive=1")
+      .then(function (tree) {
+        var blobs = (tree && tree.tree ? tree.tree : []).filter(function (item) {
+          return item.type === "blob" &&
+            item.size <= 200000 &&
+            (TEXT_EXT.test(item.path) || item.path.indexOf(".") === -1);
+        }).slice(0, 30);
+        if (!blobs.length) {
+          ghStatus("No text files found in " + gh.repo + "@" + gh.branch + ".");
+          return;
+        }
+        var done = 0;
+        var failed = 0;
+        blobs.forEach(function (item) {
+          ghApi("/repos/" + gh.repo + "/git/blobs/" + item.sha).then(function (blob) {
+            var text = b64decode(blob && blob.content);
+            if (looksBinary(text)) throw new Error("binary");
+            addTextFile(item.path, text);
+          }).catch(function () {
+            failed++;
+          }).then(function () {
+            done++;
+            if (done < blobs.length) {
+              ghStatus("Importing… " + done + "/" + blobs.length + " file(s)");
+              return;
+            }
+            renderTo();
+            ghStatus("Imported " + (blobs.length - failed) + " file(s) into To Grok" +
+              (failed ? " (" + failed + " skipped)" : "") + " — open To Grok to build the bundle.");
+          });
+        });
+      }).catch(function (err) {
+        ghStatus("Import failed: " + err.message);
+      });
+  });
+
+  $("ghPushBtn").addEventListener("click", function () {
+    gh.token = $("ghToken").value.trim();
+    gh.repo = $("ghRepo").value.trim();
+    gh.branch = $("ghBranch").value.trim() || "main";
+    ghPersist();
+    if (!gh.token) { ghStatus("Sign in with a GitHub token first."); return; }
+    if (!validRepo(gh.repo)) { ghStatus("Repository must look like owner/repo."); return; }
+    if (!fromFiles.length) {
+      ghStatus("Split a bundle in From Grok first — those are the files that get pushed.");
+      return;
+    }
+    var files = fromFiles.slice();
+    var done = 0;
+    var failed = 0;
+    memCache.clear(); /* remote state is about to change */
+    function next() {
+      if (done >= files.length) {
+        ghStatus("Pushed " + (files.length - failed) + " file(s) to " + gh.repo + "@" + gh.branch +
+          (failed ? " (" + failed + " failed)" : "") + ".");
+        return;
+      }
+      var f = files[done];
+      var url = "/repos/" + gh.repo + "/contents/" + f.path.split("/").map(encodeURIComponent).join("/");
+      ghStatus("Pushing… " + (done + 1) + "/" + files.length + " " + f.path);
+      ghApi(url + "?ref=" + encodeURIComponent(gh.branch)).then(function (existing) {
+        var body = {
+          message: "Grok Transfer: " + f.path,
+          content: b64encode(f.text),
+          branch: gh.branch
+        };
+        if (existing && existing.sha) body.sha = existing.sha;
+        return ghApi(url, { method: "PUT", body: body });
+      }).catch(function (err) {
+        if (err.message && /Not Found/i.test(err.message)) {
+          return ghApi(url, {
+            method: "PUT",
+            body: { message: "Grok Transfer: " + f.path, content: b64encode(f.text), branch: gh.branch }
+          });
+        }
+        throw err;
+      }).then(function () {
+        done++;
+        next();
+      }).catch(function () {
+        failed++;
+        done++;
+        next();
+      });
+    }
+    next();
+  });
+
+  ghInit();
 
   /* ---------- Diagnostics ---------- */
   function diagTests() {
@@ -1206,6 +1496,65 @@
       eq($("appVersion").textContent, APP_VERSION, "version not shown");
     });
 
+    t("base64 round-trips text including unicode", function () {
+      var samples = ["hello", "", "line1\nline2\n", "héllo 🌍 ✓", "back`ticks```"];
+      samples.forEach(function (s) {
+        eq(b64decode(b64encode(s)), s, "round trip failed");
+      });
+      eq(b64encode("abc"), "YWJj", "known encoding");
+    });
+
+    t("repository names are validated", function () {
+      ok(validRepo("aarpotech1/grok-transfer"), "owner/repo should pass");
+      ok(validRepo("a.b_c-1/repo.js"), "dots and dashes should pass");
+      ok(!validRepo("just-a-name"), "missing slash should fail");
+      ok(!validRepo("owner/repo/extra"), "too many slashes should fail");
+      ok(!validRepo("owner/ rep o"), "space should fail");
+      ok(!validRepo(""), "empty should fail");
+    });
+
+    t("settings persist and load on this device", function () {
+      var key = "grok-transfer-selftest";
+      ok(saveSettings(key, { token: "x", repo: "a/b", branch: "main" }), "save failed");
+      var back = loadSettings(key);
+      eq(back.token, "x", "token");
+      eq(back.repo, "a/b", "repo");
+      try { window.localStorage.removeItem(key); } catch (e) {}
+      eq(JSON.stringify(loadSettings(key)), "{}", "empty after removal");
+    });
+
+    t("in-memory cache stores, returns and clears", function () {
+      memCache.clear();
+      eq(memCache.size(), 0, "starts empty");
+      ok(!memCache.has("a"), "missing key reported present");
+      memCache.set("a", { n: 1 });
+      ok(memCache.has("a"), "set key missing");
+      eq(memCache.get("a").n, 1, "value");
+      memCache.set("a", { n: 2 });
+      eq(memCache.get("a").n, 2, "overwrite");
+      memCache.remove("a");
+      ok(!memCache.has("a"), "remove failed");
+      memCache.set("b", 1);
+      memCache.clear();
+      eq(memCache.size(), 0, "clear failed");
+    });
+
+    t("file fingerprints are computed once and remembered", function () {
+      var f = { path: "a.txt", text: "cache me\n" };
+      var first = fileHash(f);
+      ok(f._hash === first, "hash not stored on file");
+      f.text = "changed\n";
+      eq(fileHash(f), first, "cached hash should be reused until rebuilt");
+      var g = { path: "b.txt", text: "cache me\n" };
+      eq(fileHash(g), first, "same content, same hash");
+    });
+
+    t("github status and helpers exist", function () {
+      ok(typeof ghApi === "function", "ghApi missing");
+      ok(typeof ghPersist === "function", "ghPersist missing");
+      ok(typeof ghStatus === "function", "ghStatus missing");
+    });
+
     t("save and copy paths exist", function () {
       ok(typeof saveBlob === "function", "saveBlob missing");
       ok(typeof copyText === "function", "copyText missing");
@@ -1213,9 +1562,11 @@
     });
 
     t("ui wiring is complete", function () {
-      ["tabTo", "tabFrom", "picker", "buildBtn", "copyBtn", "shareBtn",
+      ["tabTo", "tabFrom", "tabGh", "panelGh", "picker", "buildBtn", "copyBtn", "shareBtn",
        "downloadBundleBtn", "splitBtn", "pasteBtn", "saveAllBtn", "bundlePicker",
-       "diagBtn", "diagOut", "updateBtn", "appVersion", "versionInfo"].forEach(function (id) {
+       "diagBtn", "diagOut", "updateBtn", "appVersion", "versionInfo",
+       "ghToken", "ghRepo", "ghBranch", "ghSignInBtn", "ghImportBtn",
+       "ghPushBtn", "ghSignOutBtn", "ghStatus"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
     });

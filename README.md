@@ -15,6 +15,24 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## GitHub
+
+The **GitHub** tab signs in with a GitHub token (classic or fine-grained,
+with repo read/write for the repositories you use). The token is kept on the
+device in local storage and is only sent to `api.github.com`; **Sign out**
+removes it.
+
+- **Import files from repo** reads the repository tree on the chosen branch
+  and adds its text files (up to 30, 200 KB each) to the To Grok list, so they
+  can be bundled for Grok or FreeMilk in one step.
+- **Push split files to repo** takes the files currently split in From Grok
+  and creates or updates each one on the branch, with a commit message per
+  file.
+
+Fetched API responses and file fingerprints are kept in an in-memory cache
+for the session (cleared on sign-out and before a push); nothing extra is
+written to disk.
+
 ## One file, updatable
 
 The whole app is one self-contained `index.html` — styles, script, credits,

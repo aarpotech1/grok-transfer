@@ -1,9 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.0.0",
-  "released": "2026-01-01",
+  "version": "2.1.0",
+  "released": "2026-01-02",
   "notes": [
-    "Single-file app with docs, credits and agreement built in.",
-    "In-app version and update check."
+    "GitHub tab: sign in with a token kept on the device, import repository files into a bundle, and push split files back to a repository."
   ]
 }
