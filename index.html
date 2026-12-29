@@ -573,7 +573,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.14.0";
+  var APP_VERSION = "2.14.1";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -2162,7 +2162,7 @@
         var store = tx.objectStore(VAULT_STORE);
         var result;
         var out = fn(store);
-        if (out && out.onsuccess) {
+        if (out && "onsuccess" in out) {
           out.onsuccess = function () { result = out.result; };
         }
         tx.oncomplete = function () { resolve(result); };
@@ -2465,9 +2465,10 @@
 
   $("vaultClearBtn").addEventListener("click", function () {
     vaultClear().then(function () {
-      $("vaultStatus").textContent = "Vault cleared.";
-      renderVault();
-      refreshStorage();
+      return renderVault().then(function () {
+        $("vaultStatus").textContent = "Vault cleared.";
+        refreshStorage();
+      });
     }).catch(function (err) {
       $("vaultStatus").textContent = "Could not clear: " + err.message;
     });
@@ -2539,7 +2540,7 @@
   /* Defragment: drop every cached response and every remembered fingerprint,
      then settle the memory budget at a clean 128 MB. */
   var DEFRAG_BUDGET_MB = 128;
-  function defragMemory() {
+  function defragMemory(quiet) {
     var before = memoryReport();
     memCache.clear();
     var reset = 0;
@@ -2562,12 +2563,14 @@
         (before.hashes - after.hashes) * 64),
       at: Date.now()
     };
-    $("memStatus").textContent = "Defragment numbers — before: " + before.cached +
-      " cached (~" + humanSize(before.cacheBytes) + "), " + before.hashes +
-      " fingerprint(s), budget " + before.budgetMB +
-      " MB; after: " + after.cached + " cached (~" + humanSize(after.cacheBytes) + "), " +
-      after.hashes + " fingerprint(s), budget " + after.budgetMB + " MB. Freed ~" +
-      humanSize(lastDefrag.freedBytes) + ", " + reset + " fingerprint(s) reset.";
+    if (!quiet) {
+      $("memStatus").textContent = "Defragment numbers — before: " + before.cached +
+        " cached (~" + humanSize(before.cacheBytes) + "), " + before.hashes +
+        " fingerprint(s), budget " + before.budgetMB +
+        " MB; after: " + after.cached + " cached (~" + humanSize(after.cacheBytes) + "), " +
+        after.hashes + " fingerprint(s), budget " + after.budgetMB + " MB. Freed ~" +
+        humanSize(lastDefrag.freedBytes) + ", " + reset + " fingerprint(s) reset.";
+    }
     renderMemory();
     return lastDefrag;
   }
@@ -3044,7 +3047,7 @@
         toFiles.push(f);
         fileHash(f);
         ok(f._hash, "fingerprint should be stored before defrag");
-        var report = defragMemory();
+        var report = defragMemory(true);
         eq(memoryState.budgetMB, DEFRAG_BUDGET_MB, "defrag budget");
         eq(report.freedBytes >= 0, true, "freed bytes should be a number");
         ok(report.before.budgetMB !== report.after.budgetMB, "before/after budget should differ");
