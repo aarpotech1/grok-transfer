@@ -24,3 +24,9 @@ switching tabs (pure CSS, off when reduced motion is on).
 
 Each `=== FILE: path ===` line starts a file; the fenced block under it is its
 content. Grok sends files back in the same format.
+
+The splitter is lenient so real Grok replies still work: `### File: path`
+headings, or a heading / bold / `code` path line right above a fenced block,
+with any fence length, language tag or closing fence as long as it is at
+least as long as the opening one. A saved bundle file (.md / .txt) can be
+loaded directly too.

@@ -198,8 +198,13 @@
 
   <section class="panel" id="panelFrom" role="tabpanel">
     <h2>Split Grok's reply into files</h2>
-    <p class="note">Paste the bundle Grok sends back. Each <code>=== FILE: path ===</code> block (or a fenced block titled with a path) becomes a file you can download — one by one, or all together as a .zip.</p>
+    <p class="note">Paste the bundle Grok sends back, or choose a saved bundle file. <code>=== FILE: path ===</code>, <code>### File: path</code>, or a heading / bold / <code>`path`</code> line above a fenced block all work, with any fence length or language tag — each becomes a file to download, one by one or all as a .zip.</p>
     <textarea id="bundleIn" placeholder="=== FILE: notes/plan.md ===&#10;```markdown&#10;...&#10;```"></textarea>
+    <div class="drop" id="loadDrop" style="margin-top:10px">
+      Or choose a saved bundle file (.md / .txt):
+      <br>
+      <input type="file" id="bundlePicker" accept=".md,.markdown,.txt,text/markdown,text/plain">
+    </div>
     <div class="row">
       <button class="btn" id="splitBtn">Split into files</button>
       <button class="btn secondary" id="saveAllBtn" disabled>Download all (.zip)</button>
@@ -392,34 +397,72 @@
     return p.replace(/^\/+/, "").replace(/\\/g, "/").replace(/\.\.+/g, ".").trim();
   }
 
+  /* A line that starts a file in the strict bundle format. */
+  function explicitPath(line) {
+    var m = line.match(/^\s*={2,}\s*FILE:\s*(.+?)\s*={2,}\s*$/i) ||
+            line.match(/^\s*#{1,6}\s*File:\s*(.+?)\s*$/i);
+    if (!m) return null;
+    return m[1].replace(/^["'`]|["'`]$/g, "").trim();
+  }
+
+  /* Grok also titles files with a heading, bold text or a `code` line. */
+  function loosePath(line) {
+    var m = line.match(/^\s*#{1,6}\s+(.+?)\s*#*\s*$/) ||
+            line.match(/^\s*\*\*(.+?)\*\*\s*$/i) ||
+            line.match(/^\s*`([^`]+)`\s*$/);
+    if (!m) return null;
+    var p = m[1].replace(/^["'`]|["'`]$/g, "").trim();
+    return (p.length < 200 && /[.\/]/.test(p) && !/\s/.test(p)) ? p : null;
+  }
+
+  function fenceOn(line) {
+    var m = line.match(/^\s*(`{3,}|~{3,})/);
+    return m ? m[1] : null;
+  }
+
   function parseBundle(text) {
     var files = [];
     var lines = text.replace(/\r\n?/g, "\n").split("\n");
     var i = 0;
     while (i < lines.length) {
-      var head = lines[i].match(/^\s*={2,}\s*FILE:\s*(.+?)\s*={2,}\s*$/i) ||
-                 lines[i].match(/^\s*#{1,6}\s*File:\s*(.+?)\s*$/i);
-      if (!head) { i++; continue; }
-      var path = safePath(head[1].replace(/^["'`]|["'`]$/g, ""));
+      var path = explicitPath(lines[i]);
+      var loose = false;
+      if (!path) {
+        var guess = loosePath(lines[i]);
+        if (guess) {
+          var j = i + 1;
+          while (j < lines.length && lines[j].trim() === "") j++;
+          if (j < lines.length && fenceOn(lines[j])) {
+            path = guess;
+            loose = true;
+            i = j - 1;
+          }
+        }
+      }
+      if (!path) { i++; continue; }
+      path = safePath(path);
       i++;
       while (i < lines.length && lines[i].trim() === "") i++;
       var body = [];
       if (i < lines.length) {
-        var open = lines[i].match(/^\s*(`{3,}|~{3,})/);
-        if (open) {
-          var mark = open[1];
+        var mark = fenceOn(lines[i]);
+        if (mark) {
+          var char = mark.charAt(0);
+          var len = mark.length;
           i++;
           while (i < lines.length) {
-            if (lines[i].trim() === mark) { i++; break; }
+            var close = lines[i].match(/^\s*(`{3,}|~{3,})\s*$/);
+            if (close && close[1].charAt(0) === char && close[1].length >= len) { i++; break; }
             body.push(lines[i]);
             i++;
           }
-        } else {
+        } else if (!loose) {
           while (i < lines.length) {
-            if (/^\s*={2,}\s*FILE:/i.test(lines[i])) break;
+            if (explicitPath(lines[i]) || /^\s*={2,}\s*FILE:/i.test(lines[i])) break;
             body.push(lines[i]);
             i++;
           }
+          while (body.length && body[body.length - 1].trim() === "") body.pop();
         }
       }
       if (path) files.push({ path: path, text: body.join("\n") + "\n" });
@@ -588,6 +631,22 @@
   $("splitBtn").addEventListener("click", function () {
     fromFiles = parseBundle($("bundleIn").value || "");
     renderFrom();
+  });
+
+  $("bundlePicker").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      $("bundleIn").value = String(reader.result || "");
+      fromFiles = parseBundle($("bundleIn").value);
+      renderFrom();
+    };
+    reader.onerror = function () {
+      $("fromStatus").textContent = "That bundle file could not be read.";
+    };
+    reader.readAsText(file);
   });
 
   $("saveAllBtn").addEventListener("click", function () {
