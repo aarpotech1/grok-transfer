@@ -323,10 +323,21 @@
     <input type="text" id="ghBranch" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="main" value="main">
     <div class="row">
       <button class="btn" id="ghSignInBtn" type="button">Sign in</button>
-      <button class="btn secondary" id="ghImportBtn" type="button">Import files from repo</button>
-      <button class="btn secondary" id="ghPushBtn" type="button">Push split files to repo</button>
       <button class="btn secondary" id="ghSignOutBtn" type="button">Sign out</button>
     </div>
+    <div class="row">
+      <button class="btn secondary" id="ghImportBtn" type="button">Pull files → To Grok</button>
+      <button class="btn secondary" id="ghPullBundleBtn" type="button">Pull bundle → From Grok</button>
+    </div>
+    <div class="row">
+      <button class="btn secondary" id="ghPushToBtn" type="button">Push To Grok → repo</button>
+      <button class="btn secondary" id="ghPushBtn" type="button">Push split files → repo</button>
+      <button class="btn secondary" id="ghSyncBtn" type="button">Sync everything → repo</button>
+    </div>
+    <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
+      <input type="checkbox" id="ghAuto" style="width:20px;height:20px">
+      Auto-sync: every transfer keeps the repository up to date
+    </label>
     <div class="status" id="ghStatus" role="status" aria-live="polite"></div>
   </section>
 
@@ -354,7 +365,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.2.1";
+  var APP_VERSION = "2.3.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -707,6 +718,11 @@
     $("shareBtn").disabled = false;
     $("downloadBundleBtn").disabled = false;
     $("toStatus").textContent = "Bundle built — " + humanSize(text.length) + ".";
+    if (gh.auto) {
+      var files = toFiles.slice();
+      files.push({ path: "grok-transfer-bundle.md", text: text });
+      ghAutoSync(files, "the bundle for Grok");
+    }
   });
 
   $("downloadBundleBtn").addEventListener("click", function () {
@@ -1017,7 +1033,7 @@
   }
 
   /* Split, fingerprint every file and check it against the bundle manifest. */
-  function splitAndRender(text) {
+  function splitAndRender(text, fromRepo) {
     var manifest = readManifest(text);
     fromFiles = parseBundle(text).map(function (f) {
       f.hash = fileHash(f);
@@ -1026,6 +1042,7 @@
       return f;
     });
     renderFrom();
+    if (!fromRepo) ghAutoSync(fromFiles, "the reply from Grok");
   }
 
   $("splitBtn").addEventListener("click", function () {
@@ -1095,7 +1112,7 @@
 
   /* ---------- GitHub (sign-in token kept on this device) ---------- */
   var GH_KEY = "grok-transfer-github";
-  var gh = { token: "", repo: "", branch: "main", login: "", verified: false };
+  var gh = { token: "", repo: "", branch: "main", login: "", verified: false, auto: false };
   var ghScopes = "";
 
   function loadSettings(key) {
@@ -1174,7 +1191,9 @@
   }
 
   function ghPersist() {
-    saveSettings(GH_KEY, { token: gh.token, repo: gh.repo, branch: gh.branch, login: gh.login });
+    saveSettings(GH_KEY, {
+      token: gh.token, repo: gh.repo, branch: gh.branch, login: gh.login, auto: gh.auto
+    });
   }
 
   function ghStatus(text) { $("ghStatus").textContent = text; }
@@ -1217,9 +1236,11 @@
     gh.repo = saved.repo || "";
     gh.branch = saved.branch || "main";
     gh.login = saved.login || "";
+    gh.auto = !!saved.auto;
     $("ghToken").value = gh.token;
     $("ghRepo").value = gh.repo;
     $("ghBranch").value = gh.branch;
+    $("ghAuto").checked = gh.auto;
     if (gh.token) {
       ghVerify(true);
     } else {
@@ -1298,56 +1319,158 @@
       });
   });
 
-  $("ghPushBtn").addEventListener("click", function () {
-    gh.token = $("ghToken").value.trim();
+  function ghReadForm() {
+    var token = $("ghToken").value.trim();
+    if (token) gh.token = token;
     gh.repo = $("ghRepo").value.trim();
     gh.branch = $("ghBranch").value.trim() || "main";
+    gh.auto = !!$("ghAuto").checked;
     ghPersist();
-    if (!gh.token) { ghStatus("Sign in with a GitHub token first."); return; }
-    if (!validRepo(gh.repo)) { ghStatus("Repository must look like owner/repo."); return; }
+  }
+
+  /* Put each file on the branch, creating or updating it as needed. */
+  function ghPushFiles(files, label) {
+    return new Promise(function (resolve) {
+      var done = 0;
+      var failed = 0;
+      memCache.clear(); /* remote state is about to change */
+      function next() {
+        if (done >= files.length) {
+          resolve({ pushed: files.length - failed, failed: failed });
+          return;
+        }
+        var f = files[done];
+        var url = "/repos/" + gh.repo + "/contents/" + f.path.split("/").map(encodeURIComponent).join("/");
+        if (label) ghStatus(label + "… " + (done + 1) + "/" + files.length + " " + f.path);
+        ghApi(url + "?ref=" + encodeURIComponent(gh.branch)).then(function (existing) {
+          var body = {
+            message: "Grok Transfer: " + f.path,
+            content: b64encode(f.text),
+            branch: gh.branch
+          };
+          if (existing && existing.sha) body.sha = existing.sha;
+          return ghApi(url, { method: "PUT", body: body });
+        }).catch(function (err) {
+          if (err.message && /Not Found/i.test(err.message)) {
+            return ghApi(url, {
+              method: "PUT",
+              body: { message: "Grok Transfer: " + f.path, content: b64encode(f.text), branch: gh.branch }
+            });
+          }
+          throw err;
+        }).then(function () {
+          done++;
+          next();
+        }, function () {
+          failed++;
+          done++;
+          next();
+        });
+      }
+      next();
+    });
+  }
+
+  function ghReadyForPush() {
+    if (!gh.token) { ghStatus("Sign in with a GitHub token first."); return false; }
+    if (!validRepo(gh.repo)) { ghStatus("Repository must look like owner/repo."); return false; }
+    return true;
+  }
+
+  /* Everything that could go to the repository: To Grok files, the built
+     bundle, and the files split in From Grok. Later entries win on clashes. */
+  function ghAllFiles() {
+    var map = {};
+    var order = [];
+    function put(path, text) {
+      if (!map[path]) order.push(path);
+      map[path] = { path: path, text: text };
+    }
+    toFiles.forEach(function (f) { put(f.path, f.text); });
+    if (toFiles.length) {
+      put("grok-transfer-bundle.md", bundleFor(toFiles));
+    }
+    fromFiles.forEach(function (f) { put(f.path, f.text); });
+    return order.map(function (p) { return map[p]; });
+  }
+
+  /* Keep the repository up to date whenever a transfer happens. */
+  function ghAutoSync(files, description) {
+    if (!gh.auto || !gh.token || !validRepo(gh.repo) || !files.length) return;
+    ghPushFiles(files, "Auto-syncing").then(function (r) {
+      ghStatus("Auto-synced " + r.pushed + " file(s) to " + gh.repo + "@" + gh.branch +
+        " — " + description + " is documented on GitHub" +
+        (r.failed ? " (" + r.failed + " failed)" : "") + ".");
+    });
+  }
+
+  $("ghAuto").addEventListener("change", function () {
+    gh.auto = !!$("ghAuto").checked;
+    ghPersist();
+    ghStatus(gh.auto
+      ? "Auto-sync is on — transfers will be committed to " + (gh.repo || "your repository") + "."
+      : "Auto-sync is off.");
+  });
+
+  $("ghPushBtn").addEventListener("click", function () {
+    ghReadForm();
+    if (!ghReadyForPush()) return;
     if (!fromFiles.length) {
       ghStatus("Split a bundle in From Grok first — those are the files that get pushed.");
       return;
     }
-    var files = fromFiles.slice();
-    var done = 0;
-    var failed = 0;
-    memCache.clear(); /* remote state is about to change */
-    function next() {
-      if (done >= files.length) {
-        ghStatus("Pushed " + (files.length - failed) + " file(s) to " + gh.repo + "@" + gh.branch +
-          (failed ? " (" + failed + " failed)" : "") + ".");
-        return;
-      }
-      var f = files[done];
-      var url = "/repos/" + gh.repo + "/contents/" + f.path.split("/").map(encodeURIComponent).join("/");
-      ghStatus("Pushing… " + (done + 1) + "/" + files.length + " " + f.path);
-      ghApi(url + "?ref=" + encodeURIComponent(gh.branch)).then(function (existing) {
-        var body = {
-          message: "Grok Transfer: " + f.path,
-          content: b64encode(f.text),
-          branch: gh.branch
-        };
-        if (existing && existing.sha) body.sha = existing.sha;
-        return ghApi(url, { method: "PUT", body: body });
-      }).catch(function (err) {
-        if (err.message && /Not Found/i.test(err.message)) {
-          return ghApi(url, {
-            method: "PUT",
-            body: { message: "Grok Transfer: " + f.path, content: b64encode(f.text), branch: gh.branch }
-          });
-        }
-        throw err;
-      }).then(function () {
-        done++;
-        next();
-      }).catch(function () {
-        failed++;
-        done++;
-        next();
-      });
+    ghPushFiles(fromFiles.slice(), "Pushing").then(function (r) {
+      ghStatus("Pushed " + r.pushed + " file(s) to " + gh.repo + "@" + gh.branch +
+        (r.failed ? " (" + r.failed + " failed)" : "") + ".");
+    });
+  });
+
+  $("ghPushToBtn").addEventListener("click", function () {
+    ghReadForm();
+    if (!ghReadyForPush()) return;
+    if (!toFiles.length) {
+      ghStatus("Pick files in To Grok first — those are the files that get pushed.");
+      return;
     }
-    next();
+    var files = toFiles.slice();
+    files.push({ path: "grok-transfer-bundle.md", text: bundleFor(toFiles) });
+    ghPushFiles(files, "Pushing To Grok").then(function (r) {
+      ghStatus("Pushed " + r.pushed + " file(s) including the bundle to " + gh.repo + "@" + gh.branch +
+        (r.failed ? " (" + r.failed + " failed)" : "") + ".");
+    });
+  });
+
+  $("ghSyncBtn").addEventListener("click", function () {
+    ghReadForm();
+    if (!ghReadyForPush()) return;
+    var files = ghAllFiles();
+    if (!files.length) {
+      ghStatus("Nothing to sync yet — pick files in To Grok or split a bundle in From Grok.");
+      return;
+    }
+    ghPushFiles(files, "Syncing everything").then(function (r) {
+      ghStatus("Synced " + r.pushed + " file(s) to " + gh.repo + "@" + gh.branch +
+        (r.failed ? " (" + r.failed + " failed)" : "") + ". Everything is documented on GitHub.");
+    });
+  });
+
+  $("ghPullBundleBtn").addEventListener("click", function () {
+    ghReadForm();
+    if (!ghReadyForPush()) return;
+    ghStatus("Looking for grok-transfer-bundle.md in " + gh.repo + "@" + gh.branch + "…");
+    ghApi("/repos/" + gh.repo + "/contents/grok-transfer-bundle.md?ref=" + encodeURIComponent(gh.branch))
+      .then(function (data) {
+        var text = b64decode(data && data.content);
+        if (!text.trim()) throw new Error("the bundle is empty");
+        $("bundleIn").value = text;
+        splitAndRender(text, true);
+        show("from");
+        ghStatus("Pulled the bundle into From Grok — " + fromFiles.length + " file(s), checked against its fingerprints.");
+      }).catch(function (err) {
+        ghStatus(/Not Found/i.test(err.message)
+          ? "No grok-transfer-bundle.md in " + gh.repo + "@" + gh.branch + " yet — push one from To Grok first."
+          : "Pull failed: " + err.message);
+      });
   });
 
   ghInit();
@@ -1610,6 +1733,25 @@
       eq(loadSettings("grok-transfer-no-such-key").token, undefined, "missing key should be empty");
     });
 
+    t("sync collects every file once, later wins", function () {
+      var saveTo = toFiles.slice();
+      var saveFrom = fromFiles.slice();
+      try {
+        toFiles = [{ path: "a.txt", text: "one\n" }, { path: "b.txt", text: "two\n" }];
+        fromFiles = [{ path: "b.txt", text: "two updated\n" }, { path: "c.txt", text: "three\n" }];
+        var all = ghAllFiles();
+        var paths = all.map(function (f) { return f.path; });
+        eq(paths.length, 4, "should include bundle plus three files");
+        ok(paths.indexOf("grok-transfer-bundle.md") !== -1, "bundle missing from sync");
+        eq(paths.filter(function (p) { return p === "b.txt"; }).length, 1, "duplicate path in sync");
+        var b = all.filter(function (f) { return f.path === "b.txt"; })[0];
+        eq(b.text, "two updated\n", "later file should win");
+      } finally {
+        toFiles = saveTo;
+        fromFiles = saveFrom;
+      }
+    });
+
     t("github status and helpers exist", function () {
       ok(typeof ghApi === "function", "ghApi missing");
       ok(typeof ghPersist === "function", "ghPersist missing");
@@ -1629,7 +1771,8 @@
        "downloadBundleBtn", "splitBtn", "pasteBtn", "saveAllBtn", "bundlePicker",
        "diagBtn", "diagOut", "updateBtn", "appVersion", "versionInfo",
        "ghToken", "ghRepo", "ghBranch", "ghSignInBtn", "ghImportBtn",
-       "ghPushBtn", "ghSignOutBtn", "ghStatus"].forEach(function (id) {
+       "ghPushBtn", "ghPushToBtn", "ghSyncBtn", "ghPullBundleBtn", "ghAuto",
+       "ghSignOutBtn", "ghStatus"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
     });

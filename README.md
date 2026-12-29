@@ -27,12 +27,19 @@ against `api.github.com/user`, the account (@login) is shown, and the status
 line reports "authenticity verified ✓" plus the permissions GitHub lists for
 the token (classic scopes, or "fine-grained token" when none are listed).
 
-- **Import files from repo** reads the repository tree on the chosen branch
-  and adds its text files (up to 30, 200 KB each) to the To Grok list, so they
-  can be bundled for Grok or FreeMilk in one step.
-- **Push split files to repo** takes the files currently split in From Grok
-  and creates or updates each one on the branch, with a commit message per
-  file.
+- **Pull files → To Grok** reads the repository tree on the chosen branch and
+  adds its text files (up to 30, 200 KB each) to the To Grok list, so they can
+  be bundled for Grok or FreeMilk in one step.
+- **Pull bundle → From Grok** fetches `grok-transfer-bundle.md` from the repo,
+  splits it, checks every file against its fingerprints, and opens From Grok.
+- **Push To Grok → repo** commits the picked files plus the built bundle
+  (`grok-transfer-bundle.md`) to the branch.
+- **Push split files → repo** commits the files currently split in From Grok.
+- **Sync everything → repo** commits all of the above together (later copies
+  win on clashing paths), so nothing is left behind.
+- **Auto-sync** keeps the repository current on its own: building a bundle or
+  splitting a reply commits those files and the bundle to GitHub, with a
+  commit message per file, so every transfer is documented there.
 
 Fetched API responses and file fingerprints are kept in an in-memory cache
 for the session (cleared on sign-out and before a push); nothing extra is

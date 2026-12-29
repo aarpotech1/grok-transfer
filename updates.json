@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.2.1",
-  "released": "2026-01-04",
+  "version": "2.3.0",
+  "released": "2026-01-05",
   "notes": [
-    "Diagnostics now check that saved GitHub credentials are written and restored correctly on the device."
+    "Full GitHub sync: pull files or the bundle from a repo, push To Grok or split files, sync everything, and an Auto-sync switch that documents every transfer on GitHub."
   ]
 }
