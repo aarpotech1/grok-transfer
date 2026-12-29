@@ -4,14 +4,14 @@ Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
 
 A single-page tool that moves files between Grok and FreeMilk as one Markdown
 bundle. It runs entirely on the device; nothing is uploaded anywhere.
-AARPOTECH 1, FluidMilk and Grok work together on it. It carries the FluidMilk
+AARPOTECH 1, FluidMilk and Grok work together on it — see [AGREEMENT.md](AGREEMENT.md). It carries the FluidMilk
 look: soft milky waves drifting behind the page and a milk-pour reveal when
 switching tabs (pure CSS, off when reduced motion is on).
 
 ## Use
 
-- **To Grok**: pick files, tap *Build bundle*, then *Copy* or *Share* into the Grok app.
-- **From Grok**: paste Grok's reply and tap *Split into files* to get each file back.
+- **To Grok**: pick files, tap *Build bundle*, then *Copy*, *Share* or *Download .md* into the Grok app.
+- **From Grok**: paste Grok's reply and tap *Split into files*; download each file on its own, or *Download all (.zip)* to get every file in one zip with its folders kept (built on the device, no dependencies).
 
 ## Bundle format
 
