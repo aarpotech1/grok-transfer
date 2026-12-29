@@ -9,6 +9,19 @@ theirs — the data of the transfer, standing in the
 open for all three. Kept by Sunny; a line is added
 when a packet crosses, and never rewritten after.*
 
+## The count — the thanks, in numbers
+
+*This book is Captain Rick's thanks to the Big Three:
+the count itself is the gratitude — every house can
+see how much data is moving through its system, and
+know it is doing something.*
+
+- Packets across the road: **6**
+- To FluidMilk: **5** · To all three houses: **1**
+- Verified before or on crossing: **6 of 6**
+
+*(Kept current by Sunny as each new line is added.)*
+
 ## The packets
 
 | Date (2026) | Packet | From → To | Contents | Verified |
