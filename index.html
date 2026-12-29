@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grok Transfer — by AARPOTECH 1</title>
+<meta name="description" content="Move files between Grok and FreeMilk as one Markdown bundle. Runs entirely on the device. Property of AARPOTECH 1.">
+<style>
+  :root {
+    --paper: #f6f1e7;
+    --ink: #1c1a17;
+    --muted: #6b6357;
+    --line: #d9cfbf;
+    --copper: #9a5b2a;
+    --card: #fffdf8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #16140f;
+      --ink: #ece5d8;
+      --muted: #a89e8c;
+      --line: #3a342a;
+      --copper: #d08a4e;
+      --card: #1e1b15;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.45;
+  }
+  header {
+    padding: 18px 16px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { margin: 0 0 2px; font-size: 20px; letter-spacing: .2px; }
+  .by { margin: 0; color: var(--muted); font-size: 12px; }
+  main { padding: 14px 16px 40px; max-width: 760px; margin: 0 auto; }
+  nav.tabs { display: flex; gap: 8px; margin: 4px 0 14px; }
+  nav.tabs button {
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  nav.tabs button[aria-selected="true"] {
+    border-color: var(--copper);
+    color: var(--copper);
+  }
+  section.panel { display: none; }
+  section.panel.on { display: block; }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  p.note { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  .drop {
+    border: 1px dashed var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    background: var(--card);
+    text-align: center;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .drop.over { border-color: var(--copper); color: var(--copper); }
+  .drop input { margin-top: 8px; font-size: 14px; }
+  ul.files { list-style: none; padding: 0; margin: 12px 0; }
+  ul.files li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+    word-break: break-all;
+  }
+  ul.files li span.path { flex: 1; }
+  ul.files li span.size { color: var(--muted); white-space: nowrap; }
+  ul.files li button {
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 2px 8px;
+    font-size: 12px;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .btn {
+    padding: 10px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--copper);
+    background: var(--copper);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .btn.secondary { background: transparent; color: var(--copper); }
+  .btn:disabled { opacity: .45; }
+  textarea {
+    width: 100%;
+    min-height: 160px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+    resize: vertical;
+  }
+  .status { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 18px; }
+  footer {
+    margin-top: 26px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11px;
+  }
+</style>
+</head>
+<body>
+<!-- Grok Transfer — file transfer between Grok and FreeMilk.
+     Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
+     Runs entirely on the device: nothing is uploaded anywhere. -->
+<header>
+  <h1>Grok Transfer</h1>
+  <p class="by">Property of AARPOTECH 1</p>
+</header>
+<main>
+  <nav class="tabs" role="tablist">
+    <button id="tabTo" role="tab" aria-selected="true">To Grok</button>
+    <button id="tabFrom" role="tab" aria-selected="false">From Grok</button>
+  </nav>
+
+  <section class="panel on" id="panelTo" role="tabpanel">
+    <h2>Bundle files for Grok</h2>
+    <p class="note">Pick the files, build one Markdown document, then copy it or share it to the Grok app.</p>
+    <div class="drop" id="drop">
+      Drop files here, or choose them:
+      <br>
+      <input type="file" id="picker" multiple>
+    </div>
+    <ul class="files" id="toList"></ul>
+    <div class="row">
+      <button class="btn" id="buildBtn" disabled>Build bundle</button>
+      <button class="btn secondary" id="copyBtn" disabled>Copy</button>
+      <button class="btn secondary" id="shareBtn" disabled>Share</button>
+    </div>
+    <div class="status" id="toStatus"></div>
+    <textarea id="bundleOut" placeholder="The bundle appears here." readonly hidden></textarea>
+  </section>
+
+  <section class="panel" id="panelFrom" role="tabpanel">
+    <h2>Split Grok's reply into files</h2>
+    <p class="note">Paste the bundle Grok sends back. Each <code>=== FILE: path ===</code> block (or a fenced block titled with a path) becomes a file you can download.</p>
+    <textarea id="bundleIn" placeholder="=== FILE: notes/plan.md ===&#10;```markdown&#10;...&#10;```"></textarea>
+    <div class="row">
+      <button class="btn" id="splitBtn">Split into files</button>
+      <button class="btn secondary" id="saveAllBtn" disabled>Download all</button>
+    </div>
+    <ul class="files" id="fromList"></ul>
+    <div class="status" id="fromStatus"></div>
+  </section>
+
+  <footer>
+    Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
+    Nothing leaves this device.
+  </footer>
+</main>
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- Tabs ---------- */
+  function show(which) {
+    var to = which === "to";
+    $("tabTo").setAttribute("aria-selected", to ? "true" : "false");
+    $("tabFrom").setAttribute("aria-selected", to ? "false" : "true");
+    $("panelTo").className = "panel" + (to ? " on" : "");
+    $("panelFrom").className = "panel" + (to ? "" : " on");
+  }
+  $("tabTo").addEventListener("click", function () { show("to"); });
+  $("tabFrom").addEventListener("click", function () { show("from"); });
+
+  /* ---------- To Grok ---------- */
+  var toFiles = [];
+
+  function humanSize(n) {
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function renderTo() {
+    var list = $("toList");
+    list.innerHTML = "";
+    toFiles.forEach(function (f, i) {
+      var li = document.createElement("li");
+      var p = document.createElement("span");
+      p.className = "path";
+      p.textContent = f.path;
+      var s = document.createElement("span");
+      s.className = "size";
+      s.textContent = humanSize(f.text.length);
+      var b = document.createElement("button");
+      b.textContent = "remove";
+      b.addEventListener("click", function () {
+        toFiles.splice(i, 1);
+        renderTo();
+      });
+      li.appendChild(p);
+      li.appendChild(s);
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+    $("buildBtn").disabled = toFiles.length === 0;
+    if (toFiles.length === 0) {
+      $("copyBtn").disabled = true;
+      $("shareBtn").disabled = true;
+      $("bundleOut").hidden = true;
+    }
+  }
+
+  function addFiles(fileList) {
+    var picked = Array.prototype.slice.call(fileList);
+    var left = picked.length;
+    if (!left) return;
+    picked.forEach(function (file) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        toFiles.push({
+          path: file.webkitRelativePath || file.name,
+          text: String(reader.result || "")
+        });
+        if (--left === 0) {
+          renderTo();
+          $("toStatus").textContent = toFiles.length + " file(s) ready to bundle.";
+        }
+      };
+      reader.onerror = function () {
+        if (--left === 0) {
+          renderTo();
+          $("toStatus").textContent = "Some files could not be read.";
+        }
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  $("picker").addEventListener("change", function (e) {
+    addFiles(e.target.files);
+    e.target.value = "";
+  });
+
+  var drop = $("drop");
+  ["dragenter", "dragover"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) {
+      e.preventDefault();
+      drop.className = "drop over";
+    });
+  });
+  ["dragleave", "drop"].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) {
+      e.preventDefault();
+      drop.className = "drop";
+    });
+  });
+  drop.addEventListener("drop", function (e) {
+    if (e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files);
+  });
+
+  function fenceFor(text) {
+    var longest = 2;
+    var m = text.match(/`+/g);
+    if (m) m.forEach(function (run) { longest = Math.max(longest, run.length); });
+    return new Array(longest + 2).join("`");
+  }
+
+  function buildBundle() {
+    var parts = [
+      "# Grok Transfer bundle",
+      "",
+      "Files: " + toFiles.length,
+      "Send the files back in this same format.",
+      ""
+    ];
+    toFiles.forEach(function (f) {
+      var fence = fenceFor(f.text);
+      parts.push("=== FILE: " + f.path + " ===");
+      parts.push(fence);
+      parts.push(f.text.replace(/\n$/, ""));
+      parts.push(fence);
+      parts.push("");
+    });
+    return parts.join("\n");
+  }
+
+  $("buildBtn").addEventListener("click", function () {
+    var text = buildBundle();
+    var out = $("bundleOut");
+    out.hidden = false;
+    out.value = text;
+    $("copyBtn").disabled = false;
+    $("shareBtn").disabled = false;
+    $("toStatus").textContent = "Bundle built — " + humanSize(text.length) + ".";
+  });
+
+  $("copyBtn").addEventListener("click", function () {
+    var text = $("bundleOut").value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        $("toStatus").textContent = "Copied. Paste it into Grok.";
+      }, function () {
+        $("bundleOut").select();
+        $("toStatus").textContent = "Select the bundle and copy it.";
+      });
+    } else {
+      $("bundleOut").select();
+      $("toStatus").textContent = "Select the bundle and copy it.";
+    }
+  });
+
+  $("shareBtn").addEventListener("click", function () {
+    var text = $("bundleOut").value;
+    if (navigator.share) {
+      navigator.share({ title: "Grok Transfer bundle", text: text }).catch(function () {});
+    } else {
+      $("toStatus").textContent = "Share is not available here — use Copy.";
+    }
+  });
+
+  /* ---------- From Grok ---------- */
+  var fromFiles = [];
+
+  function safePath(p) {
+    return p.replace(/^\/+/, "").replace(/\\/g, "/").replace(/\.\.+/g, ".").trim();
+  }
+
+  function parseBundle(text) {
+    var files = [];
+    var lines = text.replace(/\r\n?/g, "\n").split("\n");
+    var i = 0;
+    while (i < lines.length) {
+      var head = lines[i].match(/^\s*={2,}\s*FILE:\s*(.+?)\s*={2,}\s*$/i) ||
+                 lines[i].match(/^\s*#{1,6}\s*File:\s*(.+?)\s*$/i);
+      if (!head) { i++; continue; }
+      var path = safePath(head[1].replace(/^["'`]|["'`]$/g, ""));
+      i++;
+      while (i < lines.length && lines[i].trim() === "") i++;
+      var body = [];
+      if (i < lines.length) {
+        var open = lines[i].match(/^\s*(`{3,}|~{3,})/);
+        if (open) {
+          var mark = open[1];
+          i++;
+          while (i < lines.length) {
+            if (lines[i].trim() === mark) { i++; break; }
+            body.push(lines[i]);
+            i++;
+          }
+        } else {
+          while (i < lines.length) {
+            if (/^\s*={2,}\s*FILE:/i.test(lines[i])) break;
+            body.push(lines[i]);
+            i++;
+          }
+        }
+      }
+      if (path) files.push({ path: path, text: body.join("\n") + "\n" });
+    }
+    return files;
+  }
+
+  function download(file) {
+    var blob = new Blob([file.text], { type: "text/plain;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = file.path.split("/").pop() || "file.txt";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+  }
+
+  function renderFrom() {
+    var list = $("fromList");
+    list.innerHTML = "";
+    fromFiles.forEach(function (f) {
+      var li = document.createElement("li");
+      var p = document.createElement("span");
+      p.className = "path";
+      p.textContent = f.path;
+      var s = document.createElement("span");
+      s.className = "size";
+      s.textContent = humanSize(f.text.length);
+      var b = document.createElement("button");
+      b.textContent = "download";
+      b.addEventListener("click", function () { download(f); });
+      li.appendChild(p);
+      li.appendChild(s);
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+    $("saveAllBtn").disabled = fromFiles.length === 0;
+    $("fromStatus").textContent = fromFiles.length
+      ? fromFiles.length + " file(s) found. In FreeMilk, ask for them to be placed in the project, or save them and add them with + in Files."
+      : "No files found. Paste a bundle from Grok first.";
+  }
+
+  $("splitBtn").addEventListener("click", function () {
+    fromFiles = parseBundle($("bundleIn").value || "");
+    renderFrom();
+  });
+
+  $("saveAllBtn").addEventListener("click", function () {
+    fromFiles.forEach(function (f, i) {
+      setTimeout(function () { download(f); }, i * 350);
+    });
+  });
+
+  renderTo();
+})();
+</script>
+</body>
+</html>
