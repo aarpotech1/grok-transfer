@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.15.0",
-  "released": "2026-01-20",
+  "version": "2.16.0",
+  "released": "2026-01-21",
   "notes": [
-    "Bounded on-device data cache for GitHub reads (3 MB cap, TTLs, cleared on sign-out and before pushes) with its size and a Clear data cache button in the Vault."
+    "Cache cleaner: keeps fresh, valid, right-sized entries and drops expired, oversized, empty and too-old ones, with its own Clean data cache button and counts."
   ]
 }

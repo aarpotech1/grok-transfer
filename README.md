@@ -148,8 +148,14 @@ Fetched API responses and file fingerprints are kept in an in-memory cache
 for the session (cleared on sign-out and before a push), and GET responses
 also go into a **bounded on-device data cache** (IndexedDB, 3 MB cap,
 oldest-first eviction, fresh for 5 minutes for commits and 1 hour for repo
-lists, trees and files). The Vault shows its size and has a **Clear data
-cache** button; the token is never stored in it.
+lists, trees and files). The Vault shows its size, has a **Clean data cache**
+button, and a **Clear data cache** button; the token is never stored in it.
+
+The cache cleaner decides what is "right" to keep: entries still inside their
+own lifetime, non-empty, and no larger than 512 KB stay; expired, empty,
+oversized and too-old entries (beyond a 1.5 MB soft limit, oldest first) are
+dropped. It runs automatically after every cache write and on demand, and
+reports how many were kept and what was removed and why.
 
 ## One file, updatable
 

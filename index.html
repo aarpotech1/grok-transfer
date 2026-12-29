@@ -514,6 +514,7 @@
     <div class="status" id="vaultUsage">Vault usage: measuring…</div>
     <div class="status" id="cacheInfo" role="status" aria-live="polite">Data cache: checking…</div>
     <div class="row">
+      <button class="btn secondary" id="cacheCleanBtn" type="button">Clean data cache</button>
       <button class="btn secondary" id="cacheClearBtn" type="button">Clear data cache</button>
     </div>
     <label class="field" for="vaultTier">Vault space</label>
@@ -577,7 +578,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.15.0";
+  var APP_VERSION = "2.16.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1387,26 +1388,84 @@
       }).catch(function () { return null; });
   }
 
-  function cachePut(key, value) {
+  function cachePut(key, value, ttl) {
     var bytes = 0;
     try { bytes = JSON.stringify(value).length; } catch (e) { bytes = 0; }
     return cacheTx("readwrite", function (store) {
-      store.put({ key: key, value: value, savedAt: Date.now(), bytes: bytes });
+      store.put({
+        key: key, value: value, savedAt: Date.now(), bytes: bytes,
+        ttl: ttl || 3600000
+      });
     }).then(cacheEnforce).then(renderCache).catch(function () {});
   }
 
-  function cacheEnforce() {
+  /* ---------- Cache cleaner: keep the right entries, drop the wrong stuff ---------- */
+  /* Pure decision: which cached entries are worth keeping right now. */
+  function cacheClassify(entries, now, limits) {
+    limits = limits || {};
+    var maxEntry = limits.maxEntry || 512 * 1024;
+    var softLimit = limits.softLimit || 1536 * 1024;
+    var keep = [];
+    var drop = [];
+    (entries || []).forEach(function (e) {
+      var ttl = e.ttl || 3600000;
+      if (e.value === null || typeof e.value === "undefined" || !e.bytes) {
+        drop.push({ key: e.key, reason: "empty" });
+      } else if ((now - (e.savedAt || 0)) > ttl) {
+        drop.push({ key: e.key, reason: "expired" });
+      } else if (e.bytes > maxEntry) {
+        drop.push({ key: e.key, reason: "too big" });
+      } else {
+        keep.push(e);
+      }
+    });
+    var total = keep.reduce(function (n, e) { return n + e.bytes; }, 0);
+    var oldestFirst = keep.slice().sort(function (a, b) { return (a.savedAt || 0) - (b.savedAt || 0); });
+    var i = 0;
+    while (total > softLimit && i < oldestFirst.length) {
+      drop.push({ key: oldestFirst[i].key, reason: "old" });
+      total -= oldestFirst[i].bytes;
+      i++;
+    }
+    keep = keep.filter(function (e) {
+      return !drop.some(function (d) { return d.key === e.key; });
+    });
+    return { keep: keep, drop: drop, keptBytes: total };
+  }
+
+  function cacheClean() {
     return cacheTx("readonly", function (store) { return store.getAll(); }).then(function (entries) {
-      var plan = cachePlan(entries, CACHE_MAX_BYTES);
-      if (!plan.drop.length) return 0;
+      var plan = cacheClassify(entries, Date.now());
+      var removedBytes = 0;
+      var reasons = { empty: 0, expired: 0, "too big": 0, old: 0 };
+      (entries || []).forEach(function (e) {
+        var hit = plan.drop.filter(function (d) { return d.key === e.key; })[0];
+        if (hit) {
+          removedBytes += e.bytes || 0;
+          reasons[hit.reason]++;
+        }
+      });
       var chain = Promise.resolve();
-      plan.drop.forEach(function (key) {
+      plan.drop.forEach(function (d) {
         chain = chain.then(function () {
-          return cacheTx("readwrite", function (store) { store.delete(key); });
+          return cacheTx("readwrite", function (store) { store.delete(d.key); });
         });
       });
-      return chain.then(function () { return plan.drop.length; });
-    }).catch(function () { return 0; });
+      return chain.then(function () {
+        renderCache();
+        return {
+          kept: plan.keep.length,
+          keptBytes: plan.keptBytes,
+          removed: plan.drop.length,
+          removedBytes: removedBytes,
+          reasons: reasons
+        };
+      });
+    }).catch(function () { return { kept: 0, keptBytes: 0, removed: 0, removedBytes: 0, reasons: {} }; });
+  }
+
+  function cacheEnforce() {
+    return cacheClean().then(function (r) { return r.removed; });
   }
 
   function cacheClear() {
@@ -1526,7 +1585,7 @@
     function keep(data) {
       if (method === "GET") {
         memCache.set(cacheKey, data);
-        cachePut(cacheKey, data);
+        cachePut(cacheKey, data, cacheTtlFor(path));
       }
       return data;
     }
@@ -2596,6 +2655,18 @@
     reader.readAsText(file);
   });
 
+  $("cacheCleanBtn").addEventListener("click", function () {
+    cacheClean().then(function (r) {
+      var why = [];
+      ["expired", "too big", "empty", "old"].forEach(function (k) {
+        if (r.reasons[k]) why.push(r.reasons[k] + " " + k);
+      });
+      $("vaultStatus").textContent = "Cache cleaner: kept " + r.kept + " fresh (" +
+        humanSize(r.keptBytes) + "), removed " + r.removed + " (" + humanSize(r.removedBytes) + ")" +
+        (why.length ? " — " + why.join(", ") : " — nothing to clean up") + ".";
+    });
+  });
+
   $("cacheClearBtn").addEventListener("click", function () {
     cacheClear().then(function () {
       memCache.clear();
@@ -3145,6 +3216,31 @@
       eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
     });
 
+    t("cache cleaner keeps fresh entries and drops the wrong stuff", function () {
+      var now = 100000000;
+      var entries = [
+        { key: "fresh", value: { ok: true }, bytes: 100, savedAt: now - 1000, ttl: 3600000 },
+        { key: "expired", value: { ok: true }, bytes: 100, savedAt: now - 4000000, ttl: 3600000 },
+        { key: "commits", value: { ok: true }, bytes: 100, savedAt: now - 400000, ttl: 300000 },
+        { key: "empty", value: null, bytes: 40, savedAt: now - 10, ttl: 3600000 },
+        { key: "huge", value: { ok: true }, bytes: 900000, savedAt: now - 10, ttl: 3600000 },
+        { key: "older", value: { ok: true }, bytes: 600, savedAt: now - 5000, ttl: 3600000 },
+        { key: "newest", value: { ok: true }, bytes: 600, savedAt: now - 2000, ttl: 3600000 }
+      ];
+      var plan = cacheClassify(entries, now, { maxEntry: 500000, softLimit: 1000 });
+      var kept = plan.keep.map(function (e) { return e.key; }).sort().join(",");
+      eq(kept, "fresh,newest", "only fresh, right-sized entries survive");
+      var reasons = {};
+      plan.drop.forEach(function (d) { reasons[d.key] = d.reason; });
+      eq(reasons.expired, "expired", "stale entry reason");
+      eq(reasons.commits, "expired", "short-lived commits expire quickly");
+      eq(reasons.empty, "empty", "empty entry reason");
+      eq(reasons.huge, "too big", "oversized entry reason");
+      eq(reasons.older, "old", "oldest dropped to stay under the soft limit");
+      eq(plan.keptBytes, 700, "kept bytes under the soft limit");
+      ok(typeof cacheClean === "function", "cleaner missing");
+    });
+
     t("data cache plans eviction and sets sensible lifetimes", function () {
       ok(cacheTtlFor("/repos/a/b/commits?sha=main") === 300000, "commits should be fresh 5 minutes");
       ok(cacheTtlFor("/repos/a/b/git/trees/main") === 3600000, "trees should be fresh 1 hour");
@@ -3303,7 +3399,7 @@
        "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
        "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto", "vaultTier", "vaultUpgrade",
        "vaultBar", "vaultUsage", "vaultPruneBtn", "vaultExportZipBtn",
-       "memInfo", "memDefragBtn", "memAddBtn", "memStatus", "cacheInfo", "cacheClearBtn",
+       "memInfo", "memDefragBtn", "memAddBtn", "memStatus", "cacheInfo", "cacheClearBtn", "cacheCleanBtn",
        "ghSignOutBtn", "ghStatus", "ghRepoPick", "ghBranchPick", "ghCommits", "ghRefreshBtn"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
