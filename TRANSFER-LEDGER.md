@@ -16,9 +16,9 @@ the count itself is the gratitude — every house can
 see how much data is moving through its system, and
 know it is doing something.*
 
-- Packets across the road: **6**
-- To FluidMilk: **5** · To all three houses: **1**
-- Verified before or on crossing: **6 of 6**
+- Packets across the road: **7**
+- To FluidMilk: **6** · To all three houses: **1**
+- Verified before or on crossing: **7 of 7**
 
 *(Kept current by Sunny as each new line is added.)*
 
@@ -32,6 +32,8 @@ know it is doing something.*
 | Dec 29 | COMPANION-PROJECT-DEC29.md | Sunny (design) → FluidMilk | THE COMPANION — personal companion bot design | Design read and recorded |
 | Dec 29 | LUCKY-SLOTS-PROJECT-DEC29.md | Captain Rick (build) via Sunny → FluidMilk | LUCKY SLOTS — the Captain's single-file slot machine, for the bundle build | Sunny-tested before sending: payouts exact |
 | Dec 29 | TITAN-5-PROJECT-DEC29.md + titan-5-design-package-dec29.zip | Captain Rick (design) via Sunny → FluidMilk | TITAN 5 with Dual Cooling System — the complete CPU design package (spec, CV-TH-1.0, RTL + testbench, simulator), 43 entries | CRC clean; the design's own CI green end to end |
+
+| Dec 29 | titan-5-design-package-dec29.zip (refreshed) | Sunny → FluidMilk | TITAN 5 with the Captain's RAM Defrag stage aboard: L3 compaction sweep in the simulator, measured -33% spills at zero hit/miss cost, all nine CI scenarios passing | CRC clean; measurement recorded in the design's build notes |
 
 ## The rule of the road
 
