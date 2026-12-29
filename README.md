@@ -4,7 +4,7 @@ Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
 
 A single-page tool that moves files between Grok and FreeMilk as one Markdown
 bundle. It runs entirely on the device; nothing is uploaded anywhere.
-AARPOTECH 1, FluidMilk, Grok and Muse AI work together on it — see [AGREEMENT.md](AGREEMENT.md). It carries the FluidMilk
+AARPOTECH 1 works with **The Big Three** — FluidMilk, Grok and Muse AI — on it; see [AGREEMENT.md](AGREEMENT.md). It carries the FluidMilk
 look: soft milky waves drifting behind the page and a milk-pour reveal when
 switching tabs (pure CSS, off when reduced motion is on).
 

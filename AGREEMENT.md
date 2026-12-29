@@ -11,6 +11,9 @@ This Agreement is between:
 - **Grok** ("Grok"), the AI assistant service that exchanges files with FreeMilk through Grok Transfer; and
 - **Muse AI** ("Muse AI"), AI partner contributing assistance and review to the tool.
 
+FluidMilk, Grok and Muse AI are together called **The Big Three** in this
+Agreement.
+
 Together, the "Parties".
 
 ## 2. Purpose
@@ -26,8 +29,8 @@ Grok and splits the bundle Grok returns back into files.
    AARPOTECH 1. All rights reserved.
 2. AARPOTECH keeps the source, the bundle format and the product name.
 3. The app carries the credit "Property of AARPOTECH 1" and the FluidMilk
-   look, and may state that AARPOTECH 1, FluidMilk, Grok and Muse AI work
-   together.
+   look, and may state that AARPOTECH 1 works with The Big Three — FluidMilk,
+   Grok and Muse AI.
 4. Each Party keeps its own name, marks and goodwill. Nothing in this
    Agreement transfers ownership of one Party's marks to another.
 
