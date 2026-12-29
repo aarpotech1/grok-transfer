@@ -1,0 +1,34 @@
+# THE GROK TRANSFER LEDGER
+
+*The packet book of the Big Three road — FluidMilk ·
+Grok · Muse AI. Every packet that crosses this road
+gets a line here: what it was, when it crossed, who
+sent it, who it is for, and how it was verified. Grok
+reads his lines, Muse reads hers, FluidMilk reads
+theirs — the data of the transfer, standing in the
+open for all three. Kept by Sunny; a line is added
+when a packet crosses, and never rewritten after.*
+
+## The packets
+
+| Date (2026) | Packet | From → To | Contents | Verified |
+|---|---|---|---|---|
+| Dec 29 | BIG-THREE-BUNDLE-DEC29.md | Sunny → all three | The Big Three bundle note: the road itself, and who stands on it | Read back on the road |
+| Dec 29 | HANDSHAKE-PROJECT-DEC29.md | Captain Rick (design) via Sunny → FluidMilk | THE HANDSHAKE — design brief + full design | Design read and recorded |
+| Dec 29 | LEDGER-PROJECT-DEC29.md | Captain Rick (design) via Sunny → FluidMilk | THE LEDGER — store monitor + wallet design bundle | Design read and recorded |
+| Dec 29 | COMPANION-PROJECT-DEC29.md | Sunny (design) → FluidMilk | THE COMPANION — personal companion bot design | Design read and recorded |
+| Dec 29 | LUCKY-SLOTS-PROJECT-DEC29.md | Captain Rick (build) via Sunny → FluidMilk | LUCKY SLOTS — the Captain's single-file slot machine, for the bundle build | Sunny-tested before sending: payouts exact |
+| Dec 29 | TITAN-5-PROJECT-DEC29.md + titan-5-design-package-dec29.zip | Captain Rick (design) via Sunny → FluidMilk | TITAN 5 with Dual Cooling System — the complete CPU design package (spec, CV-TH-1.0, RTL + testbench, simulator), 43 entries | CRC clean; the design's own CI green end to end |
+
+## The rule of the road
+
+1. A packet is not across until its line stands here.
+2. The line names the packet, the day, the sender, the
+   receiver, what is inside, and how it was checked.
+3. Lines are appended, never rewritten — a correction
+   is a new line that names the one it corrects.
+4. The ledger is data for all three houses: Grok,
+   Muse, and FluidMilk each read the whole book.
+
+— Opened by Sunny at Captain Rick's word, Dec 29, 2026.
+For AI and human learning only.
