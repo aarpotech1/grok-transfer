@@ -74,6 +74,17 @@
   .brand svg { width: 36px; height: 36px; flex: none; }
   h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: .2px; line-height: 1.15; }
   .by { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+  .powerRow { max-width: 760px; margin: 6px auto 0; }
+  .powerOff {
+    max-width: 760px;
+    margin: 10px auto 0;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--card) 80%, transparent);
+  }
+  .powerOffText { margin: 0; font-weight: 600; }
+  body.power-off main { opacity: .45; pointer-events: none; }
   main { padding: 14px 16px 40px; max-width: 760px; margin: 0 auto; }
   nav.tabs {
     display: flex;
@@ -383,6 +394,15 @@
       <p class="by">Brought to you by AARPOTECH 1 · Property of AARPOTECH 1 · Design credit: AARPOTECH 1 and FluidMilk · The Big Three: FluidMilk · Grok · Muse AI</p>
     </div>
   </div>
+  <div class="powerRow">
+    <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
+      <input type="checkbox" id="powerSwitch" style="width:20px;height:20px" checked>
+      <span id="powerLabel">Power — ON</span>
+    </label>
+  </div>
+  <div class="powerOff" id="powerOff" hidden>
+    <p class="powerOffText">Grok Transfer is OFF. Nothing runs while it is off — flip the power switch above to turn it back on.</p>
+  </div>
 </header>
 <main>
   <nav class="tabs" role="tablist" aria-label="Transfer direction">
@@ -577,8 +597,36 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
+  /* ---------- Master power: the house on/off law ---------- */
+  /* One switch for the whole program. While OFF the program's work
+     halts: its controls do nothing and its upkeep does not run.
+     The power switch itself always works. */
+  var powerOn = true;
+
+  function applyPower() {
+    var sw = $("powerSwitch");
+    powerOn = !sw || sw.checked;
+    document.body.classList.toggle("power-off", !powerOn);
+    var off = $("powerOff");
+    if (off) off.hidden = powerOn;
+    var label = $("powerLabel");
+    if (label) label.textContent = powerOn ? "Power — ON" : "Power — OFF";
+  }
+
+  function powerGate(ev) {
+    if (powerOn) return;
+    var t = ev.target;
+    if (t && (t.id === "powerSwitch" || (t.closest && t.closest(".powerRow")))) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+  }
+  document.addEventListener("click", powerGate, true);
+  document.addEventListener("keydown", powerGate, true);
+  document.addEventListener("change", powerGate, true);
+
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.17.1";
+  var APP_VERSION = "2.17.3";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1774,21 +1822,29 @@
     return "scopes: " + list.join(", ");
   }
 
-  /* Verify the token against GitHub and show who it belongs to. */
+  /* Verify the token against GitHub and show who it belongs to.
+     Returns a promise for true/false, kept on gh.verifyPromise while
+     gh.verifyInFlight is set, so the opening sync can wait for a
+     verification that is already running instead of starting a second
+     one; once it settles, a later sync verifies afresh. */
   function ghVerify(auto) {
     if (!gh.token) {
       ghStatus("Save a GitHub token to work with your repositories.");
       propagateAuth();
-      return;
+      gh.verifyPromise = Promise.resolve(false);
+      return gh.verifyPromise;
     }
     if (typeof fetch !== "function" || navigator.onLine === false) {
       ghStatus(auto
         ? "Saved token on this device — offline, so authenticity not checked yet."
         : "Offline — authenticity not checked yet.");
-      return;
+      gh.verifyPromise = Promise.resolve(false);
+      return gh.verifyPromise;
     }
     ghStatus(auto ? "Activating saved account…" : "Checking token…");
-    ghApi("/user", { fresh: true }).then(function (user) {
+    gh.verifyInFlight = true;
+    gh.verifyPromise = ghApi("/user", { fresh: true }).then(function (user) {
+      gh.verifyInFlight = false;
       gh.login = user && user.login ? user.login : "";
       gh.verified = true;
       ghPersist();
@@ -1796,11 +1852,15 @@
         formatScopes(ghScopes) + " — token kept on this device.");
       propagateAuth();
       ghRefreshView();
+      return true;
     }).catch(function (err) {
+      gh.verifyInFlight = false;
       gh.verified = false;
       ghStatus("Token not verified (" + err.message + ") — sign in again.");
       propagateAuth();
+      return false;
     });
+    return gh.verifyPromise;
   }
 
   function ghInit() {
@@ -1814,8 +1874,10 @@
     $("ghRepo").value = gh.repo;
     $("ghBranch").value = gh.branch;
     $("ghAuto").checked = gh.auto;
-    if (gh.token) {
+    if (gh.token && powerOn) {
       ghVerify(true);
+    } else if (gh.token) {
+      ghStatus("Saved token on this device — the power is off, so sign-in is checked when the power comes back on.");
     } else {
       ghStatus("Save a GitHub token to work with your repositories.");
     }
@@ -1958,6 +2020,7 @@
   /* ---------- Parties (any of the three) and the transfer log ---------- */
   var PARTY_KEY = "grok-transfer-parties";
   var transferLog = [];
+  var logFlushedCount = 0; /* log entries already pushed to the repo */
 
   function refreshParty() {
     var to = $("toParty").value;
@@ -1991,11 +2054,17 @@
       transferLog.join("\n") + "\n";
   }
 
-  /* Write the log to the repo so the transfer history is safe on GitHub. */
+  /* Write the log to the repo so the transfer history is safe on GitHub.
+     Only entries past logFlushedCount are still owed, so a sync never
+     re-pushes a log that is already up there — nothing gets clogged. */
   function ghFlushLog() {
-    if (!gh.token || !validRepo(gh.repo) || !transferLog.length) return Promise.resolve(false);
+    if (!gh.token || !validRepo(gh.repo) || transferLog.length <= logFlushedCount) return Promise.resolve(false);
+    var upto = transferLog.length;
     return ghPushFiles([{ path: "grok-transfer-log.md", text: ghLogText() }], "Documenting transfer")
-      .then(function (r) { return r.pushed > 0; });
+      .then(function (r) {
+        if (r.pushed > 0) logFlushedCount = upto;
+        return r.pushed > 0;
+      });
   }
 
   /* Everything that could go to the repository: To Grok files, the built
@@ -2289,8 +2358,108 @@
 
   $("driversBtn").addEventListener("click", function () { checkDrivers(true); });
 
-  /* Keep everything current on its own: self-check each minute, drivers every
-     five minutes, and again whenever the app comes back to the screen. */
+  /* ---------- Opening sync: everything brought up to date together ----------
+     One pass, run when the program opens (and again when the power comes
+     back on, when the app returns to the screen, and on the five-minute
+     beat): verify the saved GitHub token, carry the shared sign-in to all
+     three, pull the latest from the connected repo and push whatever is
+     still owed, check drivers and the app version, refresh the vault and
+     storage figures, and run the self-check.
+     Anti-clog: a single-flight guard — while one sync runs, another
+     trigger returns that same pass instead of stacking a new one; the
+     log and the staged files are only pushed when they have actually
+     changed since the last good push. A leg that cannot run (no token
+     saved, no contact) is noted in plain words on the health line and
+     never blocks the other legs or the app. The power switch governs
+     the whole pass: opened while OFF, nothing syncs until it is ON. */
+  var syncRunning = false;
+  var syncPromise = null;
+  var syncPushedSig = ""; /* the staged files as they stood at the last good push */
+
+  function stagedSig(files) {
+    return files.map(function (f) { return f.path + ":" + shortHash(fileHash(f)); }).join("|");
+  }
+
+  function syncGitHub() {
+    if (!gh.token) return Promise.resolve("GitHub skipped — no token saved on this device");
+    if (!gh.verified) return Promise.resolve("GitHub skipped — token not verified");
+    if (!validRepo(gh.repo)) return Promise.resolve("GitHub: no repository picked yet");
+    var jobs = [ghRefreshView()]; /* pull the latest: repos, branches, commits */
+    var files = ghAllFiles();
+    if (files.length && stagedSig(files) !== syncPushedSig) {
+      jobs.push(ghPushFiles(files, "Syncing").then(function (r) {
+        if (!r.failed) syncPushedSig = stagedSig(files);
+        return ghFlushLog();
+      }));
+    } else {
+      jobs.push(ghFlushLog());
+    }
+    return Promise.all(jobs).then(function () {
+      return "GitHub up to date — " + gh.repo + "@" + gh.branch;
+    });
+  }
+
+  function syncAll(why) {
+    if (!powerOn) return Promise.resolve(false);
+    if (syncRunning) return syncPromise;
+    syncRunning = true;
+    var notes = [];
+    function leg(fn, note) {
+      return Promise.resolve().then(fn).then(function (text) {
+        notes.push(typeof text === "string" ? text : note);
+      }).catch(function (err) {
+        notes.push(note + " — " + (err && err.message ? err.message : "did not run"));
+      });
+    }
+    var verify = gh.token && !gh.verified
+      ? (gh.verifyInFlight && gh.verifyPromise ? gh.verifyPromise : ghVerify(true))
+      : Promise.resolve(gh.verified);
+    syncPromise = Promise.resolve(verify).catch(function () { return false; })
+      .then(function () {
+        try { propagateAuth(); } catch (e) { /* the driver panel still renders on its own */ }
+        notes.push(!gh.token ? "not signed in"
+          : gh.verified ? "sign-in verified and carried to all three"
+          : "sign-in not verified — see the GitHub tab");
+        return leg(syncGitHub, "GitHub");
+      })
+      .then(function () {
+        return leg(function () {
+          return checkDrivers(false).then(function () {
+            var offline = DRIVERS.some(function (d) { return d.state === "offline"; });
+            return offline ? "drivers not reached — kept as they were"
+              : "drivers and app version checked";
+          });
+        }, "drivers checked");
+      })
+      .then(function () {
+        return leg(function () {
+          return Promise.all([refreshStorage(), renderVault()])
+            .then(function () { return "vault and storage figures refreshed"; });
+        }, "vault figures refreshed");
+      })
+      .then(function () {
+        try {
+          var sc = selfCheck();
+          notes.push("self-check " + sc.passed + "/" + sc.total + " passed");
+        } catch (e) {
+          notes.push("self-check did not run");
+        }
+        $("healthStatus").textContent = "Synced at " + clock() + " (" + why + ") — " +
+          notes.join(" · ") + ".";
+        syncRunning = false;
+        return true;
+      })
+      .catch(function () {
+        syncRunning = false;
+        return false;
+      });
+    return syncPromise;
+  }
+
+  /* Keep everything current on its own: one full sync when the program
+     opens (and when the power comes back on), a self-check each minute,
+     a full sync every five minutes, and another sync whenever the app
+     comes back to the screen. The power switch gates all of it. */
   var SELF_CHECK_EVERY = 60000;
   var DRIVER_CHECK_EVERY = 300000;
   function startUpkeep() {
@@ -2324,12 +2493,11 @@
   });
 
   ghInit();
-    propagateAuth();
-    checkDrivers(false);
-    setInterval(function () { selfCheck(); }, SELF_CHECK_EVERY);
-    setInterval(function () { checkDrivers(false); }, DRIVER_CHECK_EVERY);
+    if (powerOn) syncAll("opening");
+    setInterval(function () { if (powerOn) selfCheck(); }, SELF_CHECK_EVERY);
+    setInterval(function () { if (powerOn) syncAll("interval"); }, DRIVER_CHECK_EVERY);
     document.addEventListener("visibilitychange", function () {
-      if (!document.hidden) selfCheck();
+      if (!document.hidden && powerOn) syncAll("returned");
     });
   }
 
@@ -3493,6 +3661,12 @@
     $("healthStatus").textContent = "Diagnostics at " + clock() + ": " + (passed ? passed[1] : "?") +
       " passed · memory " + memCache.size() + " cached item(s).";
   });
+
+  $("powerSwitch").addEventListener("change", function () {
+    applyPower();
+    if (powerOn) syncAll("power-on");
+  });
+  applyPower();
 
   startUpkeep();
 
