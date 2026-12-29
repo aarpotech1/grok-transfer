@@ -18,10 +18,10 @@ back to a selection copy when the async clipboard API is blocked.
 ## Vault — local storage
 
 The **Vault** tab keeps backups on the device in IndexedDB (not the tiny
-~5 MB local-storage bucket), sized for 100 MB or more.
+~5 MB local-storage bucket), sized for 5 GB or more.
 
 - The header line reports how much local storage is used and available, and
-  says whether there is "enough room for 100 MB backups". The app asks the
+  says whether there is "enough room for 5 GB backups". The app asks the
   browser for persistent storage on the first backup.
 - **Back up To Grok files**, **Back up bundle** and **Back up split files**
   save what is currently in those places; **Auto-backup** does the same

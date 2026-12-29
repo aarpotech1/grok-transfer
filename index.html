@@ -401,7 +401,7 @@
 
   <section class="panel" id="panelVault" role="tabpanel" aria-labelledby="tabVault">
     <h2>Vault — local storage</h2>
-    <p class="note">Backups stay on this device in the browser's own storage (IndexedDB), roomy enough for 100 MB or more of files. Nothing is uploaded.</p>
+    <p class="note">Backups stay on this device in the browser's own storage (IndexedDB), roomy enough for 5 GB or more of files. Nothing is uploaded.</p>
     <div class="status" id="storageInfo" role="status" aria-live="polite">Checking local storage…</div>
     <div class="row">
       <button class="btn secondary" id="vaultSaveToBtn" type="button">Back up To Grok files</button>
@@ -449,7 +449,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.7.0";
+  var APP_VERSION = "2.8.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1827,13 +1827,13 @@
   /* ---------- Local vault: IndexedDB storage on this device ---------- */
   var VAULT_DB = "grok-transfer-vault";
   var VAULT_STORE = "items";
-  var VAULT_TARGET = 100 * 1024 * 1024; /* aim for 100 MB of backup room */
   var VAULT_KEY = "grok-transfer-vault-auto";
+  var VAULT_TARGET = 5 * 1024 * 1024 * 1024; /* aim for 5 GB of backup room */
 
   function capacityNote(quota) {
     return (quota || 0) >= VAULT_TARGET
-      ? "enough room for 100 MB backups"
-      : "less than 100 MB available";
+      ? "enough room for 5 GB backups"
+      : "less than 5 GB available";
   }
 
   var vaultDb = null;
@@ -2455,11 +2455,11 @@
       eq(humanSize(250 * 1024 * 1024), "250.0 MB", "250 MB");
     });
 
-    t("vault is set up for 100 MB of backups", function () {
-      eq(VAULT_TARGET, 100 * 1024 * 1024, "target should be 100 MB");
-      ok(/100 MB/.test(capacityNote(VAULT_TARGET)), "exact quota should be enough");
-      ok(/100 MB/.test(capacityNote(1024 * 1024 * 1024)), "1 GB should be enough");
-      ok(/less than 100 MB/.test(capacityNote(5 * 1024 * 1024)), "5 MB should be too little");
+    t("vault is set up for 5 GB of backups", function () {
+      eq(VAULT_TARGET, 5 * 1024 * 1024 * 1024, "target should be 5 GB");
+      ok(/5 GB/.test(capacityNote(VAULT_TARGET)), "exact quota should be enough");
+      ok(/5 GB/.test(capacityNote(10 * 1024 * 1024 * 1024)), "10 GB should be enough");
+      ok(/less than 5 GB/.test(capacityNote(1024 * 1024 * 1024)), "1 GB should be too little");
       ok(typeof vaultOpen === "function" && typeof vaultPut === "function" &&
          typeof vaultAll === "function" && typeof vaultDelete === "function" &&
          typeof vaultClear === "function" && typeof vaultSave === "function" &&

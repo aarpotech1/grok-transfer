@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.7.0",
-  "released": "2026-01-09",
+  "version": "2.8.0",
+  "released": "2026-01-10",
   "notes": [
-    "Vault tab: local IndexedDB storage roomy enough for 100 MB+ backups, with auto-backup, restore, export and import."
+    "Vault backups now sized for 5 GB instead of 100 MB."
   ]
 }
