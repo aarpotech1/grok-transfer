@@ -18,6 +18,13 @@ back to a selection copy when the async clipboard API is blocked.
 - **To Grok**: pick files, tap *Build bundle*, then *Copy*, *Share* or *Download .md* into the Grok app.
 - **From Grok**: paste Grok's reply and tap *Split into files*; download each file on its own, or *Download all (.zip)* to get every file in one zip with its folders kept (built on the device, no dependencies).
 
+## Diagnostics
+
+*Run diagnostics* in the footer runs a built-in self-test on the device
+(fence escaping, bundle build/split round trip, the accepted Grok header
+styles, zip contents and CRC, path safety, UI wiring) and reports PASS/FAIL
+per check. Nothing is sent anywhere.
+
 ## Bundle format
 
 ```text

@@ -140,6 +140,7 @@
   }
   .btn.secondary { background: transparent; color: var(--copper); }
   .btn:disabled { opacity: .45; }
+  .small { padding: 6px 10px; font-size: 11px; }
   textarea {
     width: 100%;
     min-height: 160px;
@@ -154,6 +155,21 @@
     resize: vertical;
   }
   .status { font-size: 13px; color: var(--muted); margin-top: 10px; min-height: 18px; }
+  pre#diagOut {
+    margin: 10px 0 0;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  pre#diagOut .ok { color: #2e7d32; }
+  pre#diagOut .fail { color: #b3261e; }
   footer {
     margin-top: 26px;
     padding-top: 12px;
@@ -217,6 +233,10 @@
     Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
     AARPOTECH 1, FluidMilk and Grok working together.
     Nothing leaves this device.
+    <div class="row">
+      <button class="btn secondary small" id="diagBtn" type="button">Run diagnostics</button>
+    </div>
+    <pre id="diagOut" hidden></pre>
   </footer>
 </main>
 <script>
@@ -331,15 +351,15 @@
     return new Array(longest + 2).join("`");
   }
 
-  function buildBundle() {
+  function bundleFor(list) {
     var parts = [
       "# Grok Transfer bundle",
       "",
-      "Files: " + toFiles.length,
+      "Files: " + list.length,
       "Send the files back in this same format.",
       ""
     ];
-    toFiles.forEach(function (f) {
+    list.forEach(function (f) {
       var fence = fenceFor(f.text);
       parts.push("=== FILE: " + f.path + " ===");
       parts.push(fence);
@@ -348,6 +368,10 @@
       parts.push("");
     });
     return parts.join("\n");
+  }
+
+  function buildBundle() {
+    return bundleFor(toFiles);
   }
 
   $("buildBtn").addEventListener("click", function () {
@@ -685,6 +709,169 @@
       $("fromStatus").textContent = "Zip failed — downloading each file instead.";
     }
   });
+
+  /* ---------- Diagnostics ---------- */
+  function diagTests() {
+    var tests = [];
+    function t(name, fn) { tests.push({ name: name, fn: fn }); }
+    function eq(a, b, msg) {
+      if (a !== b) throw new Error((msg || "mismatch") + " — got " + JSON.stringify(a));
+    }
+    function ok(cond, msg) { if (!cond) throw new Error(msg || "assertion failed"); }
+
+    t("fence grows past backticks in content", function () {
+      eq(fenceFor("plain"), "```", "short fence");
+      ok(fenceFor("a ``` b").length >= 4, "fence must clear a run of 3");
+      ok(fenceFor("a ```` b").length >= 5, "fence must clear a run of 4");
+    });
+
+    t("bundle builder escapes backtick content", function () {
+      var b = bundleFor([{ path: "a.md", text: "x ``` y\n" }]);
+      ok(b.indexOf("=== FILE: a.md ===") !== -1, "header missing");
+      ok(parseBundle(b)[0].text.indexOf("```") !== -1, "content lost");
+    });
+
+    t("round trip: build then split", function () {
+      var src = [
+        { path: "notes/plan.md", text: "# Plan\n\n- one\n- two\n" },
+        { path: "src/hello.js", text: "const x = 1;\nconsole.log(x);\n" }
+      ];
+      var back = parseBundle(bundleFor(src));
+      eq(back.length, 2, "file count");
+      eq(back[0].path, "notes/plan.md", "path 1");
+      eq(back[0].text, src[0].text, "content 1");
+      eq(back[1].path, "src/hello.js", "path 2");
+      eq(back[1].text, src[1].text, "content 2");
+    });
+
+    t("split accepts === FILE: path ===", function () {
+      var out = parseBundle("=== FILE: a.txt ===\n```text\nhi\n```\n");
+      eq(out.length, 1, "count");
+      eq(out[0].text, "hi\n", "body");
+    });
+
+    t("split accepts ### File: path", function () {
+      var out = parseBundle("### File: docs/readme.md\n```md\nhello\n```\n");
+      eq(out.length, 1, "count");
+      eq(out[0].path, "docs/readme.md", "path");
+      eq(out[0].text, "hello\n", "body");
+    });
+
+    t("split accepts heading / bold path above a fence", function () {
+      var h = parseBundle("### notes/todo.txt\n\n```\nbuy milk\n```\n");
+      eq(h.length, 1, "heading count");
+      eq(h[0].path, "notes/todo.txt", "heading path");
+      eq(h[0].text, "buy milk\n", "heading body");
+      var b = parseBundle("**src/app.js**\n```js\nrun();\n```\n");
+      eq(b.length, 1, "bold count");
+      eq(b[0].path, "src/app.js", "bold path");
+      var c = parseBundle("`lib/util.py`\n```python\npass\n```\n");
+      eq(c.length, 1, "code count");
+      eq(c[0].path, "lib/util.py", "code path");
+    });
+
+    t("split tolerates language tags and longer closing fences", function () {
+      var out = parseBundle("=== FILE: x.js ===\n````javascript\n```inner\n````\n");
+      eq(out.length, 1, "count");
+      eq(out[0].text, "```inner\n", "body");
+    });
+
+    t("split handles unfenced body and CRLF", function () {
+      var out = parseBundle("=== FILE: a.txt ===\r\nline one\r\nline two\r\n=== FILE: b.txt ===\r\nend\r\n");
+      eq(out.length, 2, "count");
+      eq(out[0].text, "line one\nline two\n", "body a");
+      eq(out[1].text, "end\n", "body b");
+    });
+
+    t("paths are made safe", function () {
+      eq(safePath("../../etc/passwd"), "././etc/passwd", "traversal collapsed");
+      ok(safePath("/abs/path.txt") === "abs/path.txt", "leading slash removed");
+      ok(safePath("a\\b\\c.txt") === "a/b/c.txt", "backslashes normalized");
+    });
+
+    t("human sizes read sensibly", function () {
+      eq(humanSize(512), "512 B", "bytes");
+      eq(humanSize(2048), "2.0 KB", "kb");
+      eq(humanSize(3 * 1024 * 1024), "3.0 MB", "mb");
+    });
+
+    t("zip contains every file, stored and intact", function () {
+      var files = [
+        { path: "a.txt", text: "first\n" },
+        { path: "dir/b.txt", text: "second\n" },
+        { path: "a.txt", text: "duplicate name\n" }
+      ];
+      var z = zipFiles(files);
+      eq(z[0], 0x50, "no PK signature");
+      var view = new DataView(z.buffer);
+      var eocd = -1;
+      for (var i = z.length - 22; i >= 0; i--) {
+        if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      }
+      ok(eocd >= 0, "end of central directory missing");
+      eq(view.getUint16(eocd + 10, true), 3, "entry count");
+      eq(view.getUint32(0, true), 0x04034b50, "local header signature");
+      eq(view.getUint16(6, true), 0x0800, "utf-8 flag");
+      eq(view.getUint16(8, true), 0, "store method");
+      var nameLen = view.getUint16(26, true);
+      var dataLen = view.getUint32(18, true);
+      var name = "";
+      for (var k = 0; k < nameLen; k++) name += String.fromCharCode(z[30 + k]);
+      eq(name, "a.txt", "first entry name");
+      var data = "";
+      for (var d = 0; d < dataLen; d++) data += String.fromCharCode(z[30 + nameLen + d]);
+      eq(data, "first\n", "first entry data");
+      var crc = view.getUint32(14, true);
+      eq(crc, crc32(utf8("first\n")), "crc mismatch");
+    });
+
+    t("save and copy paths exist", function () {
+      ok(typeof saveBlob === "function", "saveBlob missing");
+      ok(typeof copyText === "function", "copyText missing");
+      ok(typeof navigator !== "undefined", "no navigator");
+    });
+
+    t("ui wiring is complete", function () {
+      ["tabTo", "tabFrom", "picker", "buildBtn", "copyBtn", "shareBtn",
+       "downloadBundleBtn", "splitBtn", "saveAllBtn", "bundlePicker",
+       "diagBtn", "diagOut"].forEach(function (id) {
+        ok(document.getElementById(id), "missing element #" + id);
+      });
+    });
+
+    return tests;
+  }
+
+  function runDiagnostics() {
+    var out = $("diagOut");
+    out.hidden = false;
+    out.textContent = "";
+    var tests = diagTests();
+    var passed = 0;
+    var lines = [];
+    tests.forEach(function (test) {
+      try {
+        test.fn();
+        passed++;
+        lines.push({ ok: true, text: "PASS  " + test.name });
+      } catch (err) {
+        lines.push({ ok: false, text: "FAIL  " + test.name + "\n      " + (err && err.message ? err.message : String(err)) });
+      }
+    });
+    var head = document.createElement("span");
+    head.className = passed === tests.length ? "ok" : "fail";
+    head.textContent = passed + "/" + tests.length + " passed" +
+      (passed === tests.length ? " — ready to transfer." : " — check the failures below.") + "\n\n";
+    out.appendChild(head);
+    lines.forEach(function (l) {
+      var row = document.createElement("span");
+      row.className = l.ok ? "ok" : "fail";
+      row.textContent = l.text + "\n";
+      out.appendChild(row);
+    });
+  }
+
+  $("diagBtn").addEventListener("click", runDiagnostics);
 
   renderTo();
 })();
