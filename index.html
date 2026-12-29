@@ -524,6 +524,7 @@
     </div>
     <div class="row">
       <button class="btn secondary" id="vaultExportBtn" type="button">Export backup</button>
+      <button class="btn secondary" id="vaultExportZipBtn" type="button">Export backup (.zip)</button>
       <button class="btn secondary" id="vaultImportBtn" type="button">Import backup</button>
       <button class="btn secondary" id="vaultClearBtn" type="button">Clear vault</button>
       <button class="btn secondary" id="vaultPruneBtn" type="button">Free up space</button>
@@ -565,7 +566,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.11.0";
+  var APP_VERSION = "2.12.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -2392,6 +2393,22 @@
     });
   });
 
+  $("vaultExportZipBtn").addEventListener("click", function () {
+    vaultAll().then(function (items) {
+      if (!items.length) { $("vaultStatus").textContent = "Nothing to export — the vault is empty."; return; }
+      try {
+        var bytes = zipFiles(items.map(function (it) { return { path: it.path, text: it.text }; }));
+        saveBlob("grok-transfer-vault-backup.zip", new Blob([bytes], { type: "application/zip" }));
+        $("vaultStatus").textContent = "Exported " + items.length +
+          " item(s) as grok-transfer-vault-backup.zip (folders kept, CRC checked).";
+      } catch (err) {
+        $("vaultStatus").textContent = "Zip export failed: " + err.message;
+      }
+    }).catch(function (err) {
+      $("vaultStatus").textContent = "Export failed: " + err.message;
+    });
+  });
+
   $("vaultImportBtn").addEventListener("click", function () { $("vaultPicker").click(); });
 
   $("vaultPicker").addEventListener("change", function (e) {
@@ -2857,6 +2874,26 @@
       eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
     });
 
+    t("zip backup keeps folders and names", function () {
+      var items = [
+        { path: "notes/plan.md", text: "# Plan\n", kind: "to" },
+        { path: "src/app.js", text: "run();\n", kind: "from" }
+      ];
+      var bytes = zipFiles(items);
+      var view = new DataView(bytes.buffer);
+      var eocd = -1;
+      for (var i = bytes.length - 22; i >= 0; i--) {
+        if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      }
+      ok(eocd >= 0, "zip end record missing");
+      eq(view.getUint16(eocd + 10, true), 2, "entry count");
+      var text = "";
+      for (var k = 0; k < bytes.length; k++) text += String.fromCharCode(bytes[k]);
+      ok(text.indexOf("notes/plan.md") !== -1, "first folder path missing");
+      ok(text.indexOf("src/app.js") !== -1, "second path missing");
+      ok(typeof $("vaultExportZipBtn") === "object", "zip export button missing");
+    });
+
     t("storage manager plans clean-up oldest first", function () {
       var items = [
         { id: "a", size: 40, savedAt: 1 },
@@ -2913,7 +2950,7 @@
        "tabVault", "panelVault", "storageInfo", "vaultList", "vaultStatus",
        "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
        "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto", "vaultTier", "vaultUpgrade",
-       "vaultBar", "vaultUsage", "vaultPruneBtn",
+       "vaultBar", "vaultUsage", "vaultPruneBtn", "vaultExportZipBtn",
        "ghSignOutBtn", "ghStatus", "ghRepoPick", "ghBranchPick", "ghCommits", "ghRefreshBtn"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });

@@ -21,8 +21,9 @@ back to a selection copy when the async clipboard API is blocked.
 the official documentation behind every part of it — bundle format, SHA-256,
 ZIP, GitHub REST API, IndexedDB, Web Share and accessibility patterns.
 [API_MASTERS.md](API_MASTERS.md) is a ten-module API curriculum with labs
-against this code, and [STORAGE_MANAGER.md](STORAGE_MANAGER.md) is the design
-of the Vault's storage manager.
+against this code, [STORAGE_MANAGER.md](STORAGE_MANAGER.md) is the design
+of the Vault's storage manager, and [DATA_STORAGE_STUDY.md](DATA_STORAGE_STUDY.md)
+studies data, storage and zip backup practice.
 
 ## Vault — local storage
 
