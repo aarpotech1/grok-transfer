@@ -269,6 +269,22 @@
   .driver .dot.fail { background: var(--bad); }
   .driver .dname { font-weight: 600; color: var(--ink); flex: 1 1 90px; }
   .driver .dstate { color: var(--muted); }
+  .usage {
+    margin: 8px 0 4px;
+    height: 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--line) 35%, transparent);
+    overflow: hidden;
+  }
+  .usage-bar {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, var(--copper), #c98a2b);
+    border-radius: 999px;
+    transition: width .3s ease;
+  }
+  .usage-bar.near { background: linear-gradient(90deg, #b3261e, #c98a2b); }
   /* GitHub look for the GitHub tab */
   #panelGh {
     --gh-bg: #f6f8fa;
@@ -492,6 +508,10 @@
     <p class="note">Backups stay on this device in the browser's own storage (IndexedDB), roomy enough for 5 GB or more of files. Nothing is uploaded.</p>
     <div class="status" id="storageInfo" role="status" aria-live="polite">Checking local storage…</div>
     <div class="status" id="vaultUpgrade">Upgrade: vault space raised from 100 MB to 5 GB — the 9 GB tier is a $1 add-on.</div>
+    <div class="usage" aria-label="Vault usage">
+      <div class="usage-bar" id="vaultBar"></div>
+    </div>
+    <div class="status" id="vaultUsage">Vault usage: measuring…</div>
     <label class="field" for="vaultTier">Vault space</label>
     <select id="vaultTier">
       <option value="five">5 GB — included</option>
@@ -506,6 +526,7 @@
       <button class="btn secondary" id="vaultExportBtn" type="button">Export backup</button>
       <button class="btn secondary" id="vaultImportBtn" type="button">Import backup</button>
       <button class="btn secondary" id="vaultClearBtn" type="button">Clear vault</button>
+      <button class="btn secondary" id="vaultPruneBtn" type="button">Free up space</button>
       <input type="file" id="vaultPicker" accept=".json,application/json" hidden>
     </div>
     <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
@@ -544,7 +565,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.10.0";
+  var APP_VERSION = "2.11.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -2145,6 +2166,79 @@
     return vaultTx("readwrite", function (store) { store.clear(); });
   }
 
+  /* ---------- Storage manager: plan, enforce and report usage ---------- */
+  /* Which items to evict, oldest first, so the total fits the limit. */
+  function storagePlan(items, limit) {
+    var total = 0;
+    (items || []).forEach(function (it) { total += (it.size || 0); });
+    var drop = [];
+    var sorted = (items || []).slice().sort(function (a, b) {
+      return (a.savedAt || 0) - (b.savedAt || 0);
+    });
+    var i = 0;
+    while (total > limit && i < sorted.length) {
+      drop.push(sorted[i].id);
+      total -= (sorted[i].size || 0);
+      i++;
+    }
+    return { drop: drop, total: Math.max(0, total) };
+  }
+
+  function vaultUsage(items) {
+    var report = { count: 0, bytes: 0, byKind: { to: 0, from: 0, bundle: 0 } };
+    (items || []).forEach(function (it) {
+      report.count++;
+      report.bytes += it.size || 0;
+      report.byKind[it.kind] = (report.byKind[it.kind] || 0) + (it.size || 0);
+    });
+    return report;
+  }
+
+  function renderUsage(items) {
+    var report = vaultUsage(items);
+    var pct = VAULT_TARGET ? Math.min(100, (report.bytes / VAULT_TARGET) * 100) : 0;
+    var bar = $("vaultBar");
+    bar.style.width = pct + "%";
+    bar.className = "usage-bar" + (pct >= 80 ? " near" : "");
+    $("vaultUsage").textContent = "Vault usage: " + humanSize(report.bytes) + " of " + tierName() +
+      " (" + pct.toFixed(1) + "%) · " + report.count + " item(s)" +
+      " · To Grok " + humanSize(report.byKind.to) +
+      " · From Grok " + humanSize(report.byKind.from) +
+      " · bundles " + humanSize(report.byKind.bundle) + ".";
+    return report;
+  }
+
+  /* Keep the vault inside its tier by evicting the oldest items. */
+  function vaultEnforce(limit) {
+    return vaultAll().then(function (items) {
+      var plan = storagePlan(items, limit);
+      if (!plan.drop.length) return { removed: 0, freed: 0 };
+      var freed = 0;
+      items.forEach(function (it) {
+        if (plan.drop.indexOf(it.id) !== -1) freed += it.size || 0;
+      });
+      var chain = Promise.resolve();
+      plan.drop.forEach(function (id) {
+        chain = chain.then(function () { return vaultDelete(id); });
+      });
+      return chain.then(function () {
+        return { removed: plan.drop.length, freed: freed };
+      });
+    });
+  }
+
+  function vaultPrune() {
+    var goal = Math.floor(VAULT_TARGET * 0.6);
+    return vaultEnforce(goal).then(function (r) {
+      $("vaultStatus").textContent = r.removed
+        ? "Freed " + humanSize(r.freed) + " by removing " + r.removed + " oldest item(s)."
+        : "Nothing to remove — the vault is already lean.";
+      return renderVault();
+    }).catch(function (err) {
+      $("vaultStatus").textContent = "Clean-up failed: " + err.message;
+    });
+  }
+
   function refreshStorage() {
     var info = $("storageInfo");
     if (!(navigator.storage && navigator.storage.estimate)) {
@@ -2199,6 +2293,16 @@
     }
     askPersistentStorage();
     return vaultPut(items).then(function (n) {
+      return vaultAll().then(function (all) {
+        var plan = storagePlan(all, VAULT_TARGET);
+        if (!plan.drop.length) return n;
+        var chain = Promise.resolve();
+        plan.drop.forEach(function (id) {
+          chain = chain.then(function () { return vaultDelete(id); });
+        });
+        return chain.then(function () { return n; });
+      });
+    }).then(function (n) {
       $("vaultStatus").textContent = "Backed up " + n + " file(s) into local storage.";
       refreshStorage();
       renderVault();
@@ -2233,6 +2337,7 @@
     var list = $("vaultList");
     list.innerHTML = "";
     return vaultAll().then(function (items) {
+      renderUsage(items);
       if (!items.length) {
         $("vaultStatus").textContent = "The vault is empty. Back up files or a bundle to keep them on this device.";
         return;
@@ -2315,6 +2420,8 @@
     reader.onerror = function () { $("vaultStatus").textContent = "That backup file could not be read."; };
     reader.readAsText(file);
   });
+
+  $("vaultPruneBtn").addEventListener("click", function () { vaultPrune(); });
 
   $("vaultClearBtn").addEventListener("click", function () {
     vaultClear().then(function () {
@@ -2750,6 +2857,28 @@
       eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
     });
 
+    t("storage manager plans clean-up oldest first", function () {
+      var items = [
+        { id: "a", size: 40, savedAt: 1 },
+        { id: "b", size: 40, savedAt: 2 },
+        { id: "c", size: 40, savedAt: 3 }
+      ];
+      var fits = storagePlan(items, 200);
+      eq(fits.drop.length, 0, "nothing should be dropped when it fits");
+      eq(fits.total, 120, "total should be kept");
+      var over = storagePlan(items, 100);
+      eq(over.drop.join(","), "a", "oldest first");
+      eq(over.total, 80, "total after dropping oldest");
+      var way = storagePlan(items, 50);
+      eq(way.drop.join(","), "a,b", "drops oldest until it fits");
+      eq(way.total, 40, "keeps the newest");
+      eq(storagePlan([], 10).drop.length, 0, "empty list is fine");
+      var report = vaultUsage(items);
+      eq(report.count, 3, "usage count");
+      eq(report.bytes, 120, "usage bytes");
+      ok(typeof renderUsage === "function" && typeof vaultPrune === "function", "usage helpers missing");
+    });
+
     t("github view helpers exist", function () {
       ok(typeof ghLoadRepos === "function", "ghLoadRepos missing");
       ok(typeof ghLoadBranches === "function", "ghLoadBranches missing");
@@ -2784,6 +2913,7 @@
        "tabVault", "panelVault", "storageInfo", "vaultList", "vaultStatus",
        "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
        "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto", "vaultTier", "vaultUpgrade",
+       "vaultBar", "vaultUsage", "vaultPruneBtn",
        "ghSignOutBtn", "ghStatus", "ghRepoPick", "ghBranchPick", "ghCommits", "ghRefreshBtn"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });

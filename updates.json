@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.10.0",
-  "released": "2026-01-13",
+  "version": "2.11.0",
+  "released": "2026-01-14",
   "notes": [
-    "GitHub tab with a GitHub look: pick from your repositories, switch branches, and see recent commits."
+    "Storage manager in the Vault: usage meter by type, tier enforcement that evicts oldest items first, and a Free up space button."
   ]
 }
