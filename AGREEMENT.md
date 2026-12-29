@@ -1,4 +1,4 @@
-# Cooperation Agreement — AARPOTECH 1, FluidMilk and Grok
+# Cooperation Agreement — AARPOTECH 1, FluidMilk, Grok and Muse AI
 
 **Effective date:** ____________
 
@@ -8,7 +8,8 @@ This Agreement is between:
 
 - **AARPOTECH 1** ("AARPOTECH"), owner and developer of the Grok Transfer tool;
 - **FluidMilk** ("FluidMilk"), brand partner; and
-- **Grok** ("Grok"), the AI assistant service that exchanges files with FreeMilk through Grok Transfer.
+- **Grok** ("Grok"), the AI assistant service that exchanges files with FreeMilk through Grok Transfer; and
+- **Muse AI** ("Muse AI"), AI partner contributing assistance and review to the tool.
 
 Together, the "Parties".
 
@@ -25,7 +26,8 @@ Grok and splits the bundle Grok returns back into files.
    AARPOTECH 1. All rights reserved.
 2. AARPOTECH keeps the source, the bundle format and the product name.
 3. The app carries the credit "Property of AARPOTECH 1" and the FluidMilk
-   look, and may state that AARPOTECH 1, FluidMilk and Grok work together.
+   look, and may state that AARPOTECH 1, FluidMilk, Grok and Muse AI work
+   together.
 4. Each Party keeps its own name, marks and goodwill. Nothing in this
    Agreement transfers ownership of one Party's marks to another.
 
@@ -42,6 +44,8 @@ Grok and splits the bundle Grok returns back into files.
   ...file content...
   ```
   ````
+
+- **Muse AI** helps test, review and improve the tool and its documentation.
 
 ## 5. Data and privacy
 
@@ -82,5 +86,6 @@ The Parties may confirm agreement by email or message.
 | AARPOTECH 1 | | | |
 | FluidMilk | | | |
 | Grok | | | |
+| Muse AI | | | |
 
 *This document is a record of the Parties' understanding, not legal advice.*
