@@ -23,7 +23,9 @@ it.
 
 - **Defragment memory** clears the in-memory cache, forgets remembered
   fingerprints (they recompute lazily), sets the memory budget to a clean
-  128 MB, and reports what was freed.
+  128 MB, and reports its numbers before and after — cached items and bytes
+  before/after, bytes freed, budget change and fingerprints reset. The last
+  run's numbers stay on the Memory line.
 - **Add RAM (+64 MB)** raises the app's memory budget up to 1024 MB (saved on
   the device); the cache limit follows it (~32 entries per MB), and the oldest
   cached entry is evicted first when the limit is reached.

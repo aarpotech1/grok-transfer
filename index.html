@@ -573,7 +573,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.13.1";
+  var APP_VERSION = "2.14.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -710,6 +710,7 @@
     $("downloadBundleBtn").disabled = true;
     $("bundleOut").hidden = true;
     $("bundleOut").value = "";
+    renderMemory();
   }
 
   /* Give a second file with the same path a numbered name instead of clashing. */
@@ -1243,6 +1244,7 @@
       $("fromStatus").textContent = fromFiles.length +
         " file(s) found (no fingerprints in this bundle). In FreeMilk, ask for them to be placed in the project, or save them and add them with + in Files.";
     }
+    renderMemory();
   }
 
   /* Split, fingerprint every file and check it against the bundle manifest. */
@@ -2493,6 +2495,7 @@
   /* ---------- Memory manager: cache budget, defragment, add RAM ---------- */
   var MEM_KEY = "grok-transfer-memory";
   var memoryState = { budgetMB: 64 };
+  var lastDefrag = null;
 
   function memCacheLimit() {
     return memoryState.budgetMB * 32; /* ~32 cached entries per MB of budget */
@@ -2500,9 +2503,14 @@
 
   function memoryReport() {
     var heap = (window.performance && performance.memory) ? performance.memory : null;
+    var hashes = 0;
+    [toFiles, fromFiles].forEach(function (list) {
+      list.forEach(function (f) { if (f._hash) hashes++; });
+    });
     return {
       cached: memCache.size(),
       cacheBytes: memCache.approxBytes(),
+      hashes: hashes,
       budgetMB: memoryState.budgetMB,
       limit: memCacheLimit(),
       heapUsedMB: heap ? heap.usedJSHeapSize / 1048576 : null,
@@ -2517,8 +2525,14 @@
       ? "RAM " + r.heapUsedMB.toFixed(1) + " of " + r.heapLimitMB.toFixed(0) + " MB used by the browser"
       : "RAM: this browser does not report heap use";
     $("memInfo").textContent = "Memory: " + r.cached + " cached item(s) (~" + humanSize(r.cacheBytes) +
-      ") of a " + r.limit + "-entry cache · budget " + r.budgetMB + " MB · " + heapText +
-      " · " + r.files + " file(s) in the lists.";
+      ") · " + r.hashes + " fingerprint(s) held · cache limit " + r.limit +
+      " entries · budget " + r.budgetMB + " MB · " + heapText +
+      " · " + r.files + " file(s) in the lists." +
+      (lastDefrag
+        ? " · last defrag: ~" + humanSize(lastDefrag.freedBytes) + " freed, budget " +
+          lastDefrag.before.budgetMB + " → " + lastDefrag.after.budgetMB + " MB, cache " +
+          lastDefrag.before.cached + " → " + lastDefrag.after.cached + " item(s)."
+        : " · no defrag yet.");
     return r;
   }
 
@@ -2540,11 +2554,22 @@
     memoryState.budgetMB = DEFRAG_BUDGET_MB;
     saveSettings(MEM_KEY, memoryState);
     var after = memoryReport();
-    $("memStatus").textContent = "Defragmented: cache cleared (" + before.cached + " item(s), ~" +
-      humanSize(before.cacheBytes) + "), " + reset + " fingerprint(s) reset — memory budget set to " +
-      memoryState.budgetMB + " MB (" + after.limit + "-entry cache).";
+    lastDefrag = {
+      before: before,
+      after: after,
+      reset: reset,
+      freedBytes: Math.max(0, (before.cacheBytes - after.cacheBytes) +
+        (before.hashes - after.hashes) * 64),
+      at: Date.now()
+    };
+    $("memStatus").textContent = "Defragment numbers — before: " + before.cached +
+      " cached (~" + humanSize(before.cacheBytes) + "), " + before.hashes +
+      " fingerprint(s), budget " + before.budgetMB +
+      " MB; after: " + after.cached + " cached (~" + humanSize(after.cacheBytes) + "), " +
+      after.hashes + " fingerprint(s), budget " + after.budgetMB + " MB. Freed ~" +
+      humanSize(lastDefrag.freedBytes) + ", " + reset + " fingerprint(s) reset.";
     renderMemory();
-    return { before: before, after: after, reset: reset };
+    return lastDefrag;
   }
 
   /* Add RAM: raise the app's memory budget in 64 MB steps (up to 1024 MB). */
@@ -3011,6 +3036,7 @@
 
     t("defragment settles the memory budget at 128 MB", function () {
       var savedBudget = memoryState.budgetMB;
+      var savedLastDefrag = lastDefrag;
       try {
         memoryState.budgetMB = 64;
         memCache.set("defrag-probe", { x: 1 });
@@ -3018,8 +3044,11 @@
         toFiles.push(f);
         fileHash(f);
         ok(f._hash, "fingerprint should be stored before defrag");
-        defragMemory();
+        var report = defragMemory();
         eq(memoryState.budgetMB, DEFRAG_BUDGET_MB, "defrag budget");
+        eq(report.freedBytes >= 0, true, "freed bytes should be a number");
+        ok(report.before.budgetMB !== report.after.budgetMB, "before/after budget should differ");
+        eq(report.after.cached, 0, "after cache count");
         eq(DEFRAG_BUDGET_MB, 128, "defrag target should be 128 MB");
         eq(memCache.size(), 0, "cache should be empty after defrag");
         ok(!f._hash, "fingerprint should be reset after defrag");
@@ -3027,6 +3056,7 @@
         toFiles.pop();
       } finally {
         memoryState.budgetMB = savedBudget;
+        lastDefrag = savedLastDefrag;
         saveSettings(MEM_KEY, memoryState);
         renderMemory();
       }
