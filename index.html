@@ -354,7 +354,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.2.0";
+  var APP_VERSION = "2.2.1";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1580,6 +1580,34 @@
       eq(formatScopes("repo, read:org"), "scopes: repo, read:org", "classic list");
       ok(/fine-grained/.test(formatScopes("")), "empty scopes should read as fine-grained");
       ok(/fine-grained/.test(formatScopes(null)), "null scopes should read as fine-grained");
+    });
+
+    t("github credentials save and restore on this device", function () {
+      var snapshot = null;
+      try { snapshot = window.localStorage.getItem(GH_KEY); } catch (e) { snapshot = null; }
+      var prev = { token: gh.token, repo: gh.repo, branch: gh.branch, login: gh.login };
+      try {
+        gh.token = "ghp_test_token_123";
+        gh.repo = "owner/repo";
+        gh.branch = "dev";
+        gh.login = "tester";
+        ghPersist();
+        var saved = loadSettings(GH_KEY);
+        eq(saved.token, "ghp_test_token_123", "token not saved");
+        eq(saved.repo, "owner/repo", "repo not saved");
+        eq(saved.branch, "dev", "branch not saved");
+        eq(saved.login, "tester", "login not saved");
+      } finally {
+        gh.token = prev.token;
+        gh.repo = prev.repo;
+        gh.branch = prev.branch;
+        gh.login = prev.login;
+        try {
+          if (snapshot === null) window.localStorage.removeItem(GH_KEY);
+          else window.localStorage.setItem(GH_KEY, snapshot);
+        } catch (e) {}
+      }
+      eq(loadSettings("grok-transfer-no-such-key").token, undefined, "missing key should be empty");
     });
 
     t("github status and helpers exist", function () {

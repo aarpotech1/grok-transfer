@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.2.0",
-  "released": "2026-01-03",
+  "version": "2.2.1",
+  "released": "2026-01-04",
   "notes": [
-    "GitHub accounts activate automatically on open and their authenticity is verified against GitHub."
+    "Diagnostics now check that saved GitHub credentials are written and restored correctly on the device."
   ]
 }
