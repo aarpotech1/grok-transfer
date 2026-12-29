@@ -573,7 +573,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.13.0";
+  var APP_VERSION = "2.13.1";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -2522,7 +2522,9 @@
     return r;
   }
 
-  /* Defragment: drop every cached response and every remembered fingerprint. */
+  /* Defragment: drop every cached response and every remembered fingerprint,
+     then settle the memory budget at a clean 128 MB. */
+  var DEFRAG_BUDGET_MB = 128;
   function defragMemory() {
     var before = memoryReport();
     memCache.clear();
@@ -2535,10 +2537,12 @@
     if (typeof window.gc === "function") {
       try { window.gc(); } catch (e) {}
     }
+    memoryState.budgetMB = DEFRAG_BUDGET_MB;
+    saveSettings(MEM_KEY, memoryState);
     var after = memoryReport();
     $("memStatus").textContent = "Defragmented: cache cleared (" + before.cached + " item(s), ~" +
-      humanSize(before.cacheBytes) + "), " + reset + " fingerprint(s) reset — " +
-      after.cached + " cached now.";
+      humanSize(before.cacheBytes) + "), " + reset + " fingerprint(s) reset — memory budget set to " +
+      memoryState.budgetMB + " MB (" + after.limit + "-entry cache).";
     renderMemory();
     return { before: before, after: after, reset: reset };
   }
@@ -3003,6 +3007,29 @@
       }
       ok(typeof defragMemory === "function", "defrag missing");
       ok(typeof addRam === "function", "addRam missing");
+    });
+
+    t("defragment settles the memory budget at 128 MB", function () {
+      var savedBudget = memoryState.budgetMB;
+      try {
+        memoryState.budgetMB = 64;
+        memCache.set("defrag-probe", { x: 1 });
+        var f = { path: "probe.txt", text: "probe\n" };
+        toFiles.push(f);
+        fileHash(f);
+        ok(f._hash, "fingerprint should be stored before defrag");
+        defragMemory();
+        eq(memoryState.budgetMB, DEFRAG_BUDGET_MB, "defrag budget");
+        eq(DEFRAG_BUDGET_MB, 128, "defrag target should be 128 MB");
+        eq(memCache.size(), 0, "cache should be empty after defrag");
+        ok(!f._hash, "fingerprint should be reset after defrag");
+        eq(loadSettings(MEM_KEY).budgetMB, 128, "defrag budget should persist");
+        toFiles.pop();
+      } finally {
+        memoryState.budgetMB = savedBudget;
+        saveSettings(MEM_KEY, memoryState);
+        renderMemory();
+      }
     });
 
     t("zip backup keeps folders and names", function () {

@@ -21,8 +21,9 @@ Below the Vault list is a Memory panel: cached item count and size, the
 cache limit, the app's RAM budget, and the browser's heap use when it reports
 it.
 
-- **Defragment memory** clears the in-memory cache and forgets remembered
-  fingerprints (they recompute lazily), reporting what was freed.
+- **Defragment memory** clears the in-memory cache, forgets remembered
+  fingerprints (they recompute lazily), sets the memory budget to a clean
+  128 MB, and reports what was freed.
 - **Add RAM (+64 MB)** raises the app's memory budget up to 1024 MB (saved on
   the device); the cache limit follows it (~32 entries per MB), and the oldest
   cached entry is evicted first when the limit is reached.

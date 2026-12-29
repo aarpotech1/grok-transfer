@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.13.0",
-  "released": "2026-01-16",
+  "version": "2.13.1",
+  "released": "2026-01-17",
   "notes": [
-    "Memory panel: cache size and RAM use, a Defragment memory button, and Add RAM to raise the app's memory budget."
+    "Defragment memory now settles the memory budget at 128 MB."
   ]
 }
