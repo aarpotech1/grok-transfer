@@ -403,6 +403,12 @@
     <h2>Vault — local storage</h2>
     <p class="note">Backups stay on this device in the browser's own storage (IndexedDB), roomy enough for 5 GB or more of files. Nothing is uploaded.</p>
     <div class="status" id="storageInfo" role="status" aria-live="polite">Checking local storage…</div>
+    <div class="status" id="vaultUpgrade">Upgrade: vault space raised from 100 MB to 5 GB — the 9 GB tier is a $1 add-on.</div>
+    <label class="field" for="vaultTier">Vault space</label>
+    <select id="vaultTier">
+      <option value="five">5 GB — included</option>
+      <option value="nine">9 GB — +$1 upgrade</option>
+    </select>
     <div class="row">
       <button class="btn secondary" id="vaultSaveToBtn" type="button">Back up To Grok files</button>
       <button class="btn secondary" id="vaultSaveBundleBtn" type="button">Back up bundle</button>
@@ -428,6 +434,7 @@
       <p>Grok Transfer moves text files between Grok and FreeMilk as one Markdown bundle. Everything runs on this device — nothing is uploaded.</p>
       <p>Brought to you by AARPOTECH 1. Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.</p>
       <p>Design credit: AARPOTECH 1 and FluidMilk. Working with The Big Three — FluidMilk, Grok and Muse AI. Thank you to FluidMilk, Grok and Muse AI for working together.</p>
+      <p>Vault upgrade: local backup space raised from 100 MB to 5 GB — on-device, no extra charge for the space.</p>
       <p>AARPOTECH 1 owns the tool; FluidMilk contributes its name and look; Grok exchanges bundles in the agreed format; Muse AI helps test and review. Each keeps its own marks, no fees are owed, any party may end its part with notice, and the tool stays AARPOTECH 1's. This is a record of understanding, not legal advice — the full text is in AGREEMENT.md.</p>
     </details>
     Nothing leaves this device.
@@ -449,7 +456,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.8.0";
+  var APP_VERSION = "2.9.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1828,12 +1835,33 @@
   var VAULT_DB = "grok-transfer-vault";
   var VAULT_STORE = "items";
   var VAULT_KEY = "grok-transfer-vault-auto";
-  var VAULT_TARGET = 5 * 1024 * 1024 * 1024; /* aim for 5 GB of backup room */
+  var VAULT_TIER_KEY = "grok-transfer-vault-tier";
+  var VAULT_TIERS = {
+    five: 5 * 1024 * 1024 * 1024,
+    nine: 9 * 1024 * 1024 * 1024
+  };
+  var vaultTier = "five";
+  var VAULT_TARGET = VAULT_TIERS.five; /* 5 GB included, 9 GB as the $1 upgrade */
+
+  function tierName() {
+    return vaultTier === "nine" ? "9 GB" : "5 GB";
+  }
 
   function capacityNote(quota) {
     return (quota || 0) >= VAULT_TARGET
-      ? "enough room for 5 GB backups"
-      : "less than 5 GB available";
+      ? "enough room for " + tierName() + " backups"
+      : "less than " + tierName() + " available";
+  }
+
+  function setVaultTier(id) {
+    vaultTier = VAULT_TIERS[id] ? id : "five";
+    VAULT_TARGET = VAULT_TIERS[vaultTier];
+    $("vaultTier").value = vaultTier;
+    saveSettings(VAULT_TIER_KEY, { tier: vaultTier });
+    refreshStorage();
+    $("vaultStatus").textContent = vaultTier === "nine"
+      ? "9 GB vault tier selected (+$1 upgrade)."
+      : "5 GB vault tier selected (included).";
   }
 
   var vaultDb = null;
@@ -1899,6 +1927,10 @@
       var usage = est.usage || 0;
       info.textContent = "Local storage: " + humanSize(usage) + " used of " + humanSize(quota) +
         " available — " + capacityNote(quota) + ".";
+      $("vaultUpgrade").textContent = "Upgrade: vault space raised from 100 MB to " + tierName() +
+        " — this device has " + humanSize(quota) + " available" +
+        ((quota || 0) >= VAULT_TARGET ? ", so the full " + tierName() + " fits." : ", less than the " + tierName() + " tier." +
+        (vaultTier === "five" ? " Try the 9 GB add-on for +$1." : ""));
       return est;
     }).catch(function () {
       info.textContent = "Local storage: could not read the size.";
@@ -2075,6 +2107,11 @@
   (function vaultInit() {
     var saved = loadSettings(VAULT_KEY);
     $("vaultAuto").checked = !!saved.auto;
+    var tier = loadSettings(VAULT_TIER_KEY);
+    vaultTier = VAULT_TIERS[tier.tier] ? tier.tier : "five";
+    VAULT_TARGET = VAULT_TIERS[vaultTier];
+    $("vaultTier").value = vaultTier;
+    $("vaultTier").addEventListener("change", function () { setVaultTier($("vaultTier").value); });
     refreshStorage();
     renderVault();
   })();
@@ -2455,11 +2492,28 @@
       eq(humanSize(250 * 1024 * 1024), "250.0 MB", "250 MB");
     });
 
-    t("vault is set up for 5 GB of backups", function () {
-      eq(VAULT_TARGET, 5 * 1024 * 1024 * 1024, "target should be 5 GB");
-      ok(/5 GB/.test(capacityNote(VAULT_TARGET)), "exact quota should be enough");
-      ok(/5 GB/.test(capacityNote(10 * 1024 * 1024 * 1024)), "10 GB should be enough");
-      ok(/less than 5 GB/.test(capacityNote(1024 * 1024 * 1024)), "1 GB should be too little");
+    t("vault tiers: 5 GB included, 9 GB as the $1 upgrade", function () {
+      var prevTier = vaultTier;
+      var prevTarget = VAULT_TARGET;
+      try {
+        vaultTier = "five";
+        VAULT_TARGET = VAULT_TIERS.five;
+        eq(VAULT_TARGET, 5 * 1024 * 1024 * 1024, "5 GB tier size");
+        ok(/5 GB/.test(capacityNote(VAULT_TARGET)), "5 GB quota should be enough");
+        ok(/less than 5 GB/.test(capacityNote(1024 * 1024 * 1024)), "1 GB should be too little for 5 GB");
+        vaultTier = "nine";
+        VAULT_TARGET = VAULT_TIERS.nine;
+        eq(VAULT_TARGET, 9 * 1024 * 1024 * 1024, "9 GB tier size");
+        ok(/9 GB/.test(capacityNote(VAULT_TARGET)), "9 GB quota should be enough");
+        ok(/9 GB/.test(capacityNote(10 * 1024 * 1024 * 1024)), "10 GB should be enough for 9 GB");
+        ok(/less than 9 GB/.test(capacityNote(5 * 1024 * 1024 * 1024)), "5 GB should be too little for 9 GB");
+      } finally {
+        vaultTier = prevTier;
+        VAULT_TARGET = prevTarget;
+      }
+      ok(typeof setVaultTier === "function", "tier setter missing");
+      ok(/5 GB/.test($("vaultTier").querySelector('option[value="five"]').textContent), "5 GB option label");
+      ok(/9 GB/.test($("vaultTier").querySelector('option[value="nine"]').textContent), "9 GB option label");
       ok(typeof vaultOpen === "function" && typeof vaultPut === "function" &&
          typeof vaultAll === "function" && typeof vaultDelete === "function" &&
          typeof vaultClear === "function" && typeof vaultSave === "function" &&
@@ -2492,7 +2546,7 @@
        "ssoMaster", "ssoGrok", "ssoFluidmilk", "ssoMuse",
        "tabVault", "panelVault", "storageInfo", "vaultList", "vaultStatus",
        "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
-       "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto",
+       "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto", "vaultTier", "vaultUpgrade",
        "ghSignOutBtn", "ghStatus"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });

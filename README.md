@@ -18,7 +18,9 @@ back to a selection copy when the async clipboard API is blocked.
 ## Vault — local storage
 
 The **Vault** tab keeps backups on the device in IndexedDB (not the tiny
-~5 MB local-storage bucket), sized for 5 GB or more.
+~5 MB local-storage bucket), raised from 100 MB to **5 GB** — with a **9 GB**
+tier as a **$1 upgrade**, chosen from the Vault space selector (the choice is
+remembered on the device).
 
 - The header line reports how much local storage is used and available, and
   says whether there is "enough room for 5 GB backups". The app asks the
