@@ -536,6 +536,13 @@
     </label>
     <ul class="files" id="vaultList"></ul>
     <div class="status" id="vaultStatus" role="status" aria-live="polite"></div>
+    <h3 style="font-size:14px;margin:16px 0 4px">Memory</h3>
+    <div class="status" id="memInfo" role="status" aria-live="polite">Memory: checking…</div>
+    <div class="row">
+      <button class="btn secondary" id="memDefragBtn" type="button">Defragment memory</button>
+      <button class="btn secondary" id="memAddBtn" type="button">Add RAM (+64 MB)</button>
+    </div>
+    <div class="status" id="memStatus" role="status" aria-live="polite"></div>
   </section>
 
   <footer>
@@ -566,7 +573,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.12.0";
+  var APP_VERSION = "2.13.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1312,10 +1319,24 @@
     return {
       get: function (key) { return store[key]; },
       has: function (key) { return Object.prototype.hasOwnProperty.call(store, key); },
-      set: function (key, value) { store[key] = value; return value; },
+      set: function (key, value) {
+        if (!Object.prototype.hasOwnProperty.call(store, key) && memCacheLimit() > 0 &&
+            Object.keys(store).length >= memCacheLimit()) {
+          delete store[Object.keys(store)[0]]; /* drop the oldest cached entry */
+        }
+        store[key] = value;
+        return value;
+      },
       remove: function (key) { delete store[key]; },
       clear: function () { store = {}; },
-      size: function () { return Object.keys(store).length; }
+      size: function () { return Object.keys(store).length; },
+      approxBytes: function () {
+        var total = 0;
+        Object.keys(store).forEach(function (k) {
+          try { total += JSON.stringify(store[k]).length; } catch (e) { total += 64; }
+        });
+        return total;
+      }
     };
   })();
 
@@ -2469,6 +2490,81 @@
     renderVault();
   })();
 
+  /* ---------- Memory manager: cache budget, defragment, add RAM ---------- */
+  var MEM_KEY = "grok-transfer-memory";
+  var memoryState = { budgetMB: 64 };
+
+  function memCacheLimit() {
+    return memoryState.budgetMB * 32; /* ~32 cached entries per MB of budget */
+  }
+
+  function memoryReport() {
+    var heap = (window.performance && performance.memory) ? performance.memory : null;
+    return {
+      cached: memCache.size(),
+      cacheBytes: memCache.approxBytes(),
+      budgetMB: memoryState.budgetMB,
+      limit: memCacheLimit(),
+      heapUsedMB: heap ? heap.usedJSHeapSize / 1048576 : null,
+      heapLimitMB: heap ? heap.jsHeapSizeLimit / 1048576 : null,
+      files: toFiles.length + fromFiles.length
+    };
+  }
+
+  function renderMemory() {
+    var r = memoryReport();
+    var heapText = r.heapUsedMB != null
+      ? "RAM " + r.heapUsedMB.toFixed(1) + " of " + r.heapLimitMB.toFixed(0) + " MB used by the browser"
+      : "RAM: this browser does not report heap use";
+    $("memInfo").textContent = "Memory: " + r.cached + " cached item(s) (~" + humanSize(r.cacheBytes) +
+      ") of a " + r.limit + "-entry cache · budget " + r.budgetMB + " MB · " + heapText +
+      " · " + r.files + " file(s) in the lists.";
+    return r;
+  }
+
+  /* Defragment: drop every cached response and every remembered fingerprint. */
+  function defragMemory() {
+    var before = memoryReport();
+    memCache.clear();
+    var reset = 0;
+    [toFiles, fromFiles].forEach(function (list) {
+      list.forEach(function (f) {
+        if (f._hash) { delete f._hash; reset++; }
+      });
+    });
+    if (typeof window.gc === "function") {
+      try { window.gc(); } catch (e) {}
+    }
+    var after = memoryReport();
+    $("memStatus").textContent = "Defragmented: cache cleared (" + before.cached + " item(s), ~" +
+      humanSize(before.cacheBytes) + "), " + reset + " fingerprint(s) reset — " +
+      after.cached + " cached now.";
+    renderMemory();
+    return { before: before, after: after, reset: reset };
+  }
+
+  /* Add RAM: raise the app's memory budget in 64 MB steps (up to 1024 MB). */
+  function addRam(step) {
+    var next = Math.min(1024, memoryState.budgetMB + (step || 64));
+    memoryState.budgetMB = next;
+    saveSettings(MEM_KEY, memoryState);
+    $("memStatus").textContent = "App memory budget raised to " + next +
+      " MB (cache allows " + memCacheLimit() + " entries).";
+    renderMemory();
+    return next;
+  }
+
+  $("memDefragBtn").addEventListener("click", function () { defragMemory(); });
+  $("memAddBtn").addEventListener("click", function () { addRam(64); });
+
+  (function memoryInit() {
+    var saved = loadSettings(MEM_KEY);
+    if (saved && typeof saved.budgetMB === "number" && saved.budgetMB >= 16) {
+      memoryState.budgetMB = Math.min(1024, saved.budgetMB);
+    }
+    renderMemory();
+  })();
+
   /* ---------- Diagnostics ---------- */
   function diagTests() {
     var tests = [];
@@ -2874,6 +2970,41 @@
       eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
     });
 
+    t("memory report and RAM budget behave", function () {
+      var savedBudget = memoryState.budgetMB;
+      try {
+        memoryState.budgetMB = 64;
+        eq(memCacheLimit(), 64 * 32, "cache limit per MB");
+        var r = memoryReport();
+        ok(typeof r.cached === "number" && typeof r.cacheBytes === "number", "report fields");
+        eq(r.budgetMB, 64, "report budget");
+        addRam(64);
+        eq(memoryState.budgetMB, 128, "addRam should raise the budget");
+        eq(memCacheLimit(), 128 * 32, "limit follows budget");
+        ok(/128/.test($("memStatus").textContent), "status should mention new budget");
+      } finally {
+        memoryState.budgetMB = savedBudget;
+        saveSettings(MEM_KEY, memoryState);
+      }
+    });
+
+    t("memory cache evicts the oldest entry at its limit", function () {
+      var savedBudget = memoryState.budgetMB;
+      memCache.clear();
+      try {
+        memoryState.budgetMB = 1; /* limit becomes 32 entries */
+        for (var i = 0; i < 40; i++) memCache.set("m" + i, "v" + i);
+        eq(memCache.size(), 32, "cache should cap at its limit");
+        ok(!memCache.has("m0"), "oldest entry should be evicted first");
+        ok(memCache.has("m39"), "newest entry should be kept");
+      } finally {
+        memoryState.budgetMB = savedBudget;
+        memCache.clear();
+      }
+      ok(typeof defragMemory === "function", "defrag missing");
+      ok(typeof addRam === "function", "addRam missing");
+    });
+
     t("zip backup keeps folders and names", function () {
       var items = [
         { path: "notes/plan.md", text: "# Plan\n", kind: "to" },
@@ -2951,6 +3082,7 @@
        "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
        "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto", "vaultTier", "vaultUpgrade",
        "vaultBar", "vaultUsage", "vaultPruneBtn", "vaultExportZipBtn",
+       "memInfo", "memDefragBtn", "memAddBtn", "memStatus",
        "ghSignOutBtn", "ghStatus", "ghRepoPick", "ghBranchPick", "ghCommits", "ghRefreshBtn"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });

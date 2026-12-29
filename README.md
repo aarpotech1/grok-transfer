@@ -15,6 +15,18 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## Memory
+
+Below the Vault list is a Memory panel: cached item count and size, the
+cache limit, the app's RAM budget, and the browser's heap use when it reports
+it.
+
+- **Defragment memory** clears the in-memory cache and forgets remembered
+  fingerprints (they recompute lazily), reporting what was freed.
+- **Add RAM (+64 MB)** raises the app's memory budget up to 1024 MB (saved on
+  the device); the cache limit follows it (~32 entries per MB), and the oldest
+  cached entry is evicted first when the limit is reached.
+
 ## Study guide
 
 [BUILD_STUDY.md](BUILD_STUDY.md) maps the build function by function and links

@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.12.0",
-  "released": "2026-01-15",
+  "version": "2.13.0",
+  "released": "2026-01-16",
   "notes": [
-    "Vault backups can now be exported as a zip (folders kept, CRC checked), alongside the JSON backup."
+    "Memory panel: cache size and RAM use, a Defragment memory button, and Add RAM to raise the app's memory budget."
   ]
 }
