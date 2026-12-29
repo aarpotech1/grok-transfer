@@ -13,6 +13,7 @@
     --line: #d9cfbf;
     --copper: #9a5b2a;
     --card: #fffdf8;
+    --milk: #ffffff;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -22,6 +23,7 @@
       --line: #3a342a;
       --copper: #d08a4e;
       --card: #1e1b15;
+      --milk: #e9e3d6;
     }
   }
   * { box-sizing: border-box; }
@@ -31,7 +33,30 @@
     background: var(--paper);
     color: var(--ink);
     line-height: 1.45;
+    overflow-x: hidden;
   }
+  /* Fluid milk: drifting milky blobs behind the page. */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    z-index: 0;
+    width: 60vmax;
+    height: 60vmax;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, var(--milk), transparent 68%);
+    opacity: .55;
+    filter: blur(18px);
+    pointer-events: none;
+    animation: milkDrift 26s ease-in-out infinite alternate;
+  }
+  body::before { top: -30vmax; left: -22vmax; }
+  body::after { bottom: -34vmax; right: -24vmax; animation-duration: 34s; animation-direction: alternate-reverse; }
+  @keyframes milkDrift {
+    from { transform: translate3d(0, 0, 0) scale(1); }
+    to { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); }
+  }
+  header, main { position: relative; z-index: 1; }
   header {
     padding: 18px 16px 12px;
     border-bottom: 1px solid var(--line);
@@ -56,6 +81,20 @@
   }
   section.panel { display: none; }
   section.panel.on { display: block; }
+  /* Fluid milk: the panel pours in when a tab is chosen. */
+  section.panel.on {
+    animation: milkPour .45s cubic-bezier(.22, 1, .36, 1);
+  }
+  @keyframes milkPour {
+    from { opacity: 0; transform: translateY(-14px); clip-path: inset(0 0 100% 0); }
+    to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
+  }
+  nav.tabs button[aria-selected="true"] {
+    background: linear-gradient(180deg, var(--card), color-mix(in srgb, var(--milk) 70%, var(--card)));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    body::before, body::after, section.panel.on { animation: none; }
+  }
   h2 { font-size: 15px; margin: 0 0 8px; }
   p.note { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
   .drop {
