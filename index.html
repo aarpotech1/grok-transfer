@@ -14,6 +14,10 @@
     --copper: #9a5b2a;
     --card: #fffdf8;
     --milk: #ffffff;
+    --ok: #2e7d32;
+    --bad: #b3261e;
+    --radius: 14px;
+    --shadow: 0 1px 2px rgba(28, 26, 23, .06), 0 8px 24px rgba(28, 26, 23, .05);
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -24,6 +28,9 @@
       --copper: #d08a4e;
       --card: #1e1b15;
       --milk: #e9e3d6;
+      --ok: #7bc47f;
+      --bad: #f08a82;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 8px 24px rgba(0, 0, 0, .25);
     }
   }
   * { box-sizing: border-box; }
@@ -34,6 +41,7 @@
     color: var(--ink);
     line-height: 1.45;
     overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
   }
   /* Fluid milk: drifting milky blobs behind the page. */
   body::before,
@@ -58,97 +66,132 @@
   }
   header, main { position: relative; z-index: 1; }
   header {
-    padding: 18px 16px 12px;
+    padding: 16px 16px 14px;
     border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--card) 60%, transparent), transparent);
   }
-  h1 { margin: 0 0 2px; font-size: 20px; letter-spacing: .2px; }
-  .by { margin: 0; color: var(--muted); font-size: 12px; }
+  .brand { display: flex; align-items: center; gap: 12px; max-width: 760px; margin: 0 auto; }
+  .brand svg { width: 36px; height: 36px; flex: none; }
+  h1 { margin: 0 0 2px; font-size: 22px; letter-spacing: .2px; line-height: 1.15; }
+  .by { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
   main { padding: 14px 16px 40px; max-width: 760px; margin: 0 auto; }
-  nav.tabs { display: flex; gap: 8px; margin: 4px 0 14px; }
+  nav.tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    margin: 0 0 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--card) 70%, transparent);
+  }
   nav.tabs button {
     flex: 1;
+    min-height: 44px;
     padding: 10px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: var(--card);
-    color: var(--ink);
+    border: 1px solid transparent;
+    border-radius: 9px;
+    background: transparent;
+    color: var(--muted);
     font-size: 15px;
     font-weight: 600;
+    cursor: pointer;
   }
   nav.tabs button[aria-selected="true"] {
     border-color: var(--copper);
     color: var(--copper);
+    background: linear-gradient(180deg, var(--card), color-mix(in srgb, var(--milk) 70%, var(--card)));
+    box-shadow: var(--shadow);
   }
   section.panel { display: none; }
-  section.panel.on { display: block; }
-  /* Fluid milk: the panel pours in when a tab is chosen. */
   section.panel.on {
-    animation: milkPour .45s cubic-bezier(.22, 1, .36, 1);
+    display: block;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--card) 88%, transparent);
+    box-shadow: var(--shadow);
   }
+  /* Fluid milk: the panel pours in when a tab is chosen. */
+  section.panel.on { animation: milkPour .45s cubic-bezier(.22, 1, .36, 1); }
   @keyframes milkPour {
     from { opacity: 0; transform: translateY(-14px); clip-path: inset(0 0 100% 0); }
     to { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
   }
-  nav.tabs button[aria-selected="true"] {
-    background: linear-gradient(180deg, var(--card), color-mix(in srgb, var(--milk) 70%, var(--card)));
-  }
   @media (prefers-reduced-motion: reduce) {
     body::before, body::after, section.panel.on { animation: none; }
   }
-  h2 { font-size: 15px; margin: 0 0 8px; }
+  h2 { font-size: 16px; margin: 0 0 6px; }
   p.note { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    background: color-mix(in srgb, var(--line) 45%, transparent);
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
   .drop {
     border: 1px dashed var(--line);
     border-radius: 12px;
-    padding: 14px;
-    background: var(--card);
+    padding: 16px 14px;
+    background: color-mix(in srgb, var(--card) 75%, transparent);
     text-align: center;
     color: var(--muted);
     font-size: 14px;
   }
   .drop.over { border-color: var(--copper); color: var(--copper); }
-  .drop input { margin-top: 8px; font-size: 14px; }
+  .drop input[type="file"] { margin-top: 10px; font-size: 14px; max-width: 100%; }
   ul.files { list-style: none; padding: 0; margin: 12px 0; }
+  ul.files:empty { margin: 0; }
   ul.files li {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 8px 6px;
     border-bottom: 1px solid var(--line);
     font-size: 13px;
     word-break: break-all;
   }
-  ul.files li span.path { flex: 1; }
-  ul.files li span.size { color: var(--muted); white-space: nowrap; }
+  ul.files li span.path { flex: 1 1 160px; font-weight: 500; }
+  ul.files li span.size { color: var(--muted); white-space: nowrap; font-size: 12px; }
   ul.files li span.fp {
     color: var(--muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     font-size: 10px;
     white-space: nowrap;
   }
-  ul.files li span.fp.ok { color: #2e7d32; }
-  ul.files li span.fp.fail { color: #b3261e; }
+  ul.files li span.fp.ok { color: var(--ok); }
+  ul.files li span.fp.fail { color: var(--bad); }
   ul.files li button {
     border: 1px solid var(--line);
     background: transparent;
     color: var(--muted);
     border-radius: 8px;
-    padding: 2px 8px;
+    min-height: 32px;
+    padding: 4px 10px;
     font-size: 12px;
+    cursor: pointer;
   }
   .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .btn {
-    padding: 10px 14px;
-    border-radius: 10px;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 11px;
     border: 1px solid var(--copper);
     background: var(--copper);
     color: #fff;
     font-size: 14px;
     font-weight: 600;
+    cursor: pointer;
   }
   .btn.secondary { background: transparent; color: var(--copper); }
-  .btn:disabled { opacity: .45; }
-  .small { padding: 6px 10px; font-size: 11px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .small { min-height: 36px; padding: 6px 12px; font-size: 12px; }
+  button:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--copper);
+    outline-offset: 2px;
+  }
   textarea {
     width: 100%;
     min-height: 160px;
@@ -176,14 +219,15 @@
     white-space: pre-wrap;
     word-break: break-word;
   }
-  pre#diagOut .ok { color: #2e7d32; }
-  pre#diagOut .fail { color: #b3261e; }
+  pre#diagOut .ok { color: var(--ok); }
+  pre#diagOut .fail { color: var(--bad); }
   footer {
     margin-top: 26px;
     padding-top: 12px;
     border-top: 1px solid var(--line);
     color: var(--muted);
     font-size: 11px;
+    line-height: 1.6;
   }
 </style>
 </head>
@@ -192,18 +236,26 @@
      Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
      Runs entirely on the device: nothing is uploaded anywhere. -->
 <header>
-  <h1>Grok Transfer</h1>
-  <p class="by">Brought to you by AARPOTECH 1 · Property of AARPOTECH 1 · Design credit: AARPOTECH 1 and FluidMilk · The Big Three: FluidMilk · Grok · Muse AI</p>
+  <div class="brand">
+    <svg viewBox="0 0 36 36" aria-hidden="true" focusable="false">
+      <path d="M18 3c6 8 10 12.5 10 18a10 10 0 0 1-20 0C8 15.5 12 11 18 3z" fill="none" stroke="var(--copper)" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M13 20c1.5 3 4 4.5 7 4.5" fill="none" stroke="var(--copper)" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>Grok Transfer</h1>
+      <p class="by">Brought to you by AARPOTECH 1 · Property of AARPOTECH 1 · Design credit: AARPOTECH 1 and FluidMilk · The Big Three: FluidMilk · Grok · Muse AI</p>
+    </div>
+  </div>
 </header>
 <main>
-  <nav class="tabs" role="tablist">
-    <button id="tabTo" role="tab" aria-selected="true">To Grok</button>
-    <button id="tabFrom" role="tab" aria-selected="false">From Grok</button>
+  <nav class="tabs" role="tablist" aria-label="Transfer direction">
+    <button id="tabTo" role="tab" type="button" aria-selected="true" aria-controls="panelTo">To Grok</button>
+    <button id="tabFrom" role="tab" type="button" aria-selected="false" aria-controls="panelFrom" tabindex="-1">From Grok</button>
   </nav>
 
-  <section class="panel on" id="panelTo" role="tabpanel">
+  <section class="panel on" id="panelTo" role="tabpanel" aria-labelledby="tabTo">
     <h2>Bundle files for Grok</h2>
-    <p class="note">Pick the files, build one Markdown document, then copy it or share it to the Grok app.</p>
+    <p class="note">Pick text files, build one Markdown document, then copy it or share it to the Grok app. Each file is fingerprinted so changes can be spotted on the way back.</p>
     <div class="drop" id="drop">
       Drop files here, or choose them:
       <br>
@@ -211,30 +263,31 @@
     </div>
     <ul class="files" id="toList"></ul>
     <div class="row">
-      <button class="btn" id="buildBtn" disabled>Build bundle</button>
-      <button class="btn secondary" id="copyBtn" disabled>Copy</button>
-      <button class="btn secondary" id="shareBtn" disabled>Share</button>
-      <button class="btn secondary" id="downloadBundleBtn" disabled>Download .md</button>
+      <button class="btn" id="buildBtn" type="button" disabled>Build bundle</button>
+      <button class="btn secondary" id="copyBtn" type="button" disabled>Copy</button>
+      <button class="btn secondary" id="shareBtn" type="button" disabled>Share</button>
+      <button class="btn secondary" id="downloadBundleBtn" type="button" disabled>Save .md</button>
     </div>
-    <div class="status" id="toStatus"></div>
-    <textarea id="bundleOut" placeholder="The bundle appears here." readonly hidden></textarea>
+    <div class="status" id="toStatus" role="status" aria-live="polite"></div>
+    <textarea id="bundleOut" placeholder="The bundle appears here." readonly hidden aria-label="Built bundle"></textarea>
   </section>
 
-  <section class="panel" id="panelFrom" role="tabpanel">
+  <section class="panel" id="panelFrom" role="tabpanel" aria-labelledby="tabFrom">
     <h2>Split Grok's reply into files</h2>
-    <p class="note">Paste the bundle Grok sends back, or choose a saved bundle file. <code>=== FILE: path ===</code>, <code>### File: path</code>, or a heading / bold / <code>`path`</code> line above a fenced block all work, with any fence length or language tag — each becomes a file to download, one by one or all as a .zip.</p>
-    <textarea id="bundleIn" placeholder="=== FILE: notes/plan.md ===&#10;```markdown&#10;...&#10;```"></textarea>
+    <p class="note">Paste the bundle Grok sends back, or choose a saved bundle file. <code>=== FILE: path ===</code>, <code>### File: path</code>, or a heading / bold / <code>`path`</code> line above a fenced block all work, with any fence length or language tag — each becomes a file to save, one by one or all as a .zip.</p>
+    <textarea id="bundleIn" placeholder="=== FILE: notes/plan.md ===&#10;```markdown&#10;...&#10;```" aria-label="Paste bundle from Grok"></textarea>
     <div class="drop" id="loadDrop" style="margin-top:10px">
       Or choose a saved bundle file (.md / .txt):
       <br>
       <input type="file" id="bundlePicker" accept=".md,.markdown,.txt,text/markdown,text/plain">
     </div>
     <div class="row">
-      <button class="btn" id="splitBtn">Split into files</button>
-      <button class="btn secondary" id="saveAllBtn" disabled>Download all (.zip)</button>
+      <button class="btn" id="splitBtn" type="button">Split into files</button>
+      <button class="btn secondary" id="pasteBtn" type="button">Paste</button>
+      <button class="btn secondary" id="saveAllBtn" type="button" disabled>Save all (.zip)</button>
     </div>
     <ul class="files" id="fromList"></ul>
-    <div class="status" id="fromStatus"></div>
+    <div class="status" id="fromStatus" role="status" aria-live="polite"></div>
   </section>
 
   <footer>
@@ -261,11 +314,22 @@
     var to = which === "to";
     $("tabTo").setAttribute("aria-selected", to ? "true" : "false");
     $("tabFrom").setAttribute("aria-selected", to ? "false" : "true");
+    $("tabTo").tabIndex = to ? 0 : -1;
+    $("tabFrom").tabIndex = to ? -1 : 0;
     $("panelTo").className = "panel" + (to ? " on" : "");
     $("panelFrom").className = "panel" + (to ? "" : " on");
   }
+  function tabKeys(e) {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    var toTo = document.activeElement !== $("tabTo");
+    show(toTo ? "to" : "from");
+    (toTo ? $("tabTo") : $("tabFrom")).focus();
+  }
   $("tabTo").addEventListener("click", function () { show("to"); });
   $("tabFrom").addEventListener("click", function () { show("from"); });
+  $("tabTo").addEventListener("keydown", tabKeys);
+  $("tabFrom").addEventListener("keydown", tabKeys);
 
   /* ---------- To Grok ---------- */
   var toFiles = [];
@@ -311,27 +375,58 @@
     $("bundleOut").value = "";
   }
 
+  /* Give a second file with the same path a numbered name instead of clashing. */
+  function uniquePath(path, taken) {
+    if (taken.indexOf(path) === -1) return path;
+    var dot = path.lastIndexOf(".");
+    var slash = path.lastIndexOf("/");
+    var cut = dot > slash + 1;
+    var base = cut ? path.slice(0, dot) : path;
+    var ext = cut ? path.slice(dot) : "";
+    var n = 2;
+    var candidate;
+    do {
+      candidate = base + "-" + n + ext;
+      n++;
+    } while (taken.indexOf(candidate) !== -1);
+    return candidate;
+  }
+
+  /* Text files only: NUL bytes or replacement characters mean it was binary. */
+  function looksBinary(text) {
+    return text.indexOf("\u0000") !== -1 || text.indexOf("\uFFFD") !== -1;
+  }
+
   function addFiles(fileList) {
     var picked = Array.prototype.slice.call(fileList);
+    if (!picked.length) return;
     var left = picked.length;
-    if (!left) return;
+    var failed = 0;
+    var binary = 0;
+    $("toStatus").textContent = "Reading " + picked.length + " file(s)…";
+    function finish() {
+      if (--left > 0) return;
+      renderTo();
+      var msg = toFiles.length + " file(s) ready to bundle.";
+      if (binary) msg += " " + binary + " look binary — only text transfers cleanly.";
+      if (failed) msg += " " + failed + " could not be read.";
+      $("toStatus").textContent = msg;
+    }
     picked.forEach(function (file) {
       var reader = new FileReader();
       reader.onload = function () {
+        var text = String(reader.result || "");
+        if (looksBinary(text)) binary++;
+        var taken = toFiles.map(function (f) { return f.path; });
         toFiles.push({
-          path: file.webkitRelativePath || file.name,
-          text: String(reader.result || "")
+          path: uniquePath(file.webkitRelativePath || file.name, taken),
+          text: text
         });
-        if (--left === 0) {
-          renderTo();
-          $("toStatus").textContent = toFiles.length + " file(s) ready to bundle.";
-        }
+        finish();
       };
       reader.onerror = function () {
-        if (--left === 0) {
-          renderTo();
-          $("toStatus").textContent = "Some files could not be read.";
-        }
+        failed++;
+        finish();
       };
       reader.readAsText(file);
     });
@@ -813,6 +908,25 @@
     splitAndRender($("bundleIn").value || "");
   });
 
+  $("pasteBtn").addEventListener("click", function () {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      $("fromStatus").textContent = "Paste is not available here — tap the box and paste.";
+      $("bundleIn").focus();
+      return;
+    }
+    navigator.clipboard.readText().then(function (text) {
+      if (!text || !text.trim()) {
+        $("fromStatus").textContent = "The clipboard is empty.";
+        return;
+      }
+      $("bundleIn").value = text;
+      splitAndRender(text);
+    }, function () {
+      $("fromStatus").textContent = "Paste is blocked here — tap the box and paste.";
+      $("bundleIn").focus();
+    });
+  });
+
   $("bundlePicker").addEventListener("change", function (e) {
     var file = e.target.files && e.target.files[0];
     e.target.value = "";
@@ -987,6 +1101,19 @@
       ok(b.indexOf("-->") !== -1, "manifest not closed");
     });
 
+    t("duplicate paths are made unique", function () {
+      eq(uniquePath("a.txt", []), "a.txt", "fresh path");
+      eq(uniquePath("a.txt", ["a.txt"]), "a-2.txt", "number before ext");
+      eq(uniquePath("a.txt", ["a.txt", "a-2.txt"]), "a-3.txt", "next number");
+      eq(uniquePath("dir/Makefile", ["dir/Makefile"]), "dir/Makefile-2", "no ext");
+    });
+
+    t("binary content is flagged", function () {
+      ok(looksBinary("a\u0000b"), "NUL not flagged");
+      ok(looksBinary("bad \uFFFD bytes"), "replacement char not flagged");
+      ok(!looksBinary("plain text\n"), "plain text flagged");
+    });
+
     t("save and copy paths exist", function () {
       ok(typeof saveBlob === "function", "saveBlob missing");
       ok(typeof copyText === "function", "copyText missing");
@@ -995,7 +1122,7 @@
 
     t("ui wiring is complete", function () {
       ["tabTo", "tabFrom", "picker", "buildBtn", "copyBtn", "shareBtn",
-       "downloadBundleBtn", "splitBtn", "saveAllBtn", "bundlePicker",
+       "downloadBundleBtn", "splitBtn", "pasteBtn", "saveAllBtn", "bundlePicker",
        "diagBtn", "diagOut"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });

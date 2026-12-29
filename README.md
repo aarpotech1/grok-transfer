@@ -17,8 +17,8 @@ back to a selection copy when the async clipboard API is blocked.
 
 ## Use
 
-- **To Grok**: pick files, tap *Build bundle*, then *Copy*, *Share* or *Download .md* into the Grok app.
-- **From Grok**: paste Grok's reply and tap *Split into files*; download each file on its own, or *Download all (.zip)* to get every file in one zip with its folders kept (built on the device, no dependencies).
+- **To Grok**: pick files, tap *Build bundle*, then *Copy*, *Share* or *Save .md* into the Grok app. Duplicate file names are numbered instead of clashing, and files that look binary are flagged (only text transfers cleanly).
+- **From Grok**: paste (or *Paste* from the clipboard, or load a saved bundle file), tap *Split into files*, check the ✓ / ✗ fingerprints, then save each file on its own or *Save all (.zip)* to get every file in one zip with its folders kept (built on the device, no dependencies).
 
 ## Diagnostics
 
