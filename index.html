@@ -221,6 +221,16 @@
   }
   pre#diagOut .ok { color: var(--ok); }
   pre#diagOut .fail { color: var(--bad); }
+  details#aboutBox { margin-bottom: 6px; }
+  details#aboutBox summary {
+    cursor: pointer;
+    min-height: 32px;
+    display: flex;
+    align-items: center;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  details#aboutBox p { margin: 6px 0; max-width: 62ch; }
   footer {
     margin-top: 26px;
     padding-top: 12px;
@@ -291,14 +301,18 @@
   </section>
 
   <footer>
-    Brought to you by AARPOTECH 1.
-    Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
-    Design credit: AARPOTECH 1 and FluidMilk.
-    Working with The Big Three — FluidMilk, Grok and Muse AI.
-    Thank you to FluidMilk, Grok and Muse AI for working together.
+    <details id="aboutBox">
+      <summary>About, credits and agreement</summary>
+      <p>Grok Transfer moves text files between Grok and FreeMilk as one Markdown bundle. Everything runs on this device — nothing is uploaded.</p>
+      <p>Brought to you by AARPOTECH 1. Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.</p>
+      <p>Design credit: AARPOTECH 1 and FluidMilk. Working with The Big Three — FluidMilk, Grok and Muse AI. Thank you to FluidMilk, Grok and Muse AI for working together.</p>
+      <p>AARPOTECH 1 owns the tool; FluidMilk contributes its name and look; Grok exchanges bundles in the agreed format; Muse AI helps test and review. Each keeps its own marks, no fees are owed, any party may end its part with notice, and the tool stays AARPOTECH 1's. This is a record of understanding, not legal advice — the full text is in AGREEMENT.md.</p>
+    </details>
     Nothing leaves this device.
     <div class="row">
       <button class="btn secondary small" id="diagBtn" type="button">Run diagnostics</button>
+      <button class="btn secondary small" id="updateBtn" type="button">Check for updates</button>
+      <span class="status" id="versionInfo" style="margin:0;align-self:center">Version <span id="appVersion">?</span></span>
     </div>
     <pre id="diagOut" hidden></pre>
   </footer>
@@ -308,6 +322,71 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
+
+  /* ---------- Version and updates ---------- */
+  var APP_VERSION = "2.0.0";
+
+  function versionParts(v) {
+    return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
+      return parseInt(n, 10) || 0;
+    });
+  }
+
+  /* Returns 1 if a is newer, -1 if older, 0 if equal. */
+  function compareVersions(a, b) {
+    var pa = versionParts(a);
+    var pb = versionParts(b);
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var x = pa[i] || 0;
+      var y = pb[i] || 0;
+      if (x > y) return 1;
+      if (x < y) return -1;
+    }
+    return 0;
+  }
+
+  $("appVersion").textContent = APP_VERSION;
+
+  $("updateBtn").addEventListener("click", function () {
+    var info = $("versionInfo");
+    info.textContent = "Checking…";
+    if (typeof fetch !== "function") {
+      info.textContent = "Version " + APP_VERSION + " (update check unavailable here)";
+      return;
+    }
+    fetch("updates.json?t=" + Date.now(), { cache: "no-store" }).then(function (res) {
+      if (!res.ok) throw new Error("bad status");
+      return res.json();
+    }).then(function (data) {
+      var latest = String(data && data.version || "");
+      if (!latest) throw new Error("no version");
+      if (compareVersions(latest, APP_VERSION) > 0) {
+        info.innerHTML = "";
+        var text = document.createElement("span");
+        text.textContent = "Version " + latest + " is available — ";
+        var btn = document.createElement("button");
+        btn.className = "btn small";
+        btn.type = "button";
+        btn.textContent = "Reload to update";
+        btn.addEventListener("click", function () {
+          var url = new URL(window.location.href);
+          url.searchParams.set("v", latest);
+          window.location.replace(url.toString());
+        });
+        info.appendChild(text);
+        info.appendChild(btn);
+        if (data.notes && data.notes.length) {
+          var notes = document.createElement("div");
+          notes.textContent = "New in " + latest + ": " + data.notes.join(" ");
+          info.appendChild(notes);
+        }
+      } else {
+        info.textContent = "Up to date — version " + APP_VERSION + ".";
+      }
+    }).catch(function () {
+      info.textContent = "Could not check — version " + APP_VERSION + ".";
+    });
+  });
 
   /* ---------- Tabs ---------- */
   function show(which) {
@@ -1114,6 +1193,19 @@
       ok(!looksBinary("plain text\n"), "plain text flagged");
     });
 
+    t("versions compare correctly", function () {
+      eq(compareVersions("2.0.0", "2.0.0"), 0, "equal");
+      eq(compareVersions("2.1.0", "2.0.9"), 1, "minor newer");
+      eq(compareVersions("2.0.0", "2.0.1"), -1, "patch older");
+      eq(compareVersions("v3", "2.9.9"), 1, "v prefix and short form");
+      eq(compareVersions("1.2.3", "1.2.3.1"), -1, "more parts");
+    });
+
+    t("app advertises its version", function () {
+      ok(/^\d+\.\d+\.\d+$/.test(APP_VERSION), "bad version string");
+      eq($("appVersion").textContent, APP_VERSION, "version not shown");
+    });
+
     t("save and copy paths exist", function () {
       ok(typeof saveBlob === "function", "saveBlob missing");
       ok(typeof copyText === "function", "copyText missing");
@@ -1123,7 +1215,7 @@
     t("ui wiring is complete", function () {
       ["tabTo", "tabFrom", "picker", "buildBtn", "copyBtn", "shareBtn",
        "downloadBundleBtn", "splitBtn", "pasteBtn", "saveAllBtn", "bundlePicker",
-       "diagBtn", "diagOut"].forEach(function (id) {
+       "diagBtn", "diagOut", "updateBtn", "appVersion", "versionInfo"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
     });

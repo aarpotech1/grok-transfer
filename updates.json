@@ -1,0 +1,9 @@
+{
+  "app": "Grok Transfer",
+  "version": "2.0.0",
+  "released": "2026-01-01",
+  "notes": [
+    "Single-file app with docs, credits and agreement built in.",
+    "In-app version and update check."
+  ]
+}

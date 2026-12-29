@@ -15,6 +15,19 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## One file, updatable
+
+The whole app is one self-contained `index.html` — styles, script, credits,
+agreement summary and diagnostics are all combined inside it, so it can be
+copied anywhere and still works.
+
+- The app shows its version in the footer (currently `2.0.0`).
+- Releases are declared in `updates.json` (`version` plus `notes`). Raise it
+  when you change the app, and bump `APP_VERSION` in `index.html` to match.
+- **Check for updates** in the footer reads `updates.json` and, if it names a
+  newer version, offers **Reload to update** (reloads with a cache-busting
+  `?v=` so the new build is fetched).
+
 ## Use
 
 - **To Grok**: pick files, tap *Build bundle*, then *Copy*, *Share* or *Save .md* into the Grok app. Duplicate file names are numbered instead of clashing, and files that look binary are flagged (only text transfers cleanly).
