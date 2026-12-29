@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.17.0",
-  "released": "2026-01-22",
+  "version": "2.17.1",
+  "released": "2026-01-23",
   "notes": [
-    "Cache cleaner system: least-recently-used eviction (entries are touched on every hit), a minute-by-minute sweep, and run statistics shown in the Vault."
+    "Page title now names all three: FluidMilk, Grok and Muse AI."
   ]
 }
