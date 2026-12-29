@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.14.1",
-  "released": "2026-01-19",
+  "version": "2.15.0",
+  "released": "2026-01-20",
   "notes": [
-    "Fixed the vault not showing backed-up items (IndexedDB read results were not captured)."
+    "Bounded on-device data cache for GitHub reads (3 MB cap, TTLs, cleared on sign-out and before pushes) with its size and a Clear data cache button in the Vault."
   ]
 }

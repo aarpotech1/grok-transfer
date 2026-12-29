@@ -145,8 +145,11 @@ the token (classic scopes, or "fine-grained token" when none are listed).
   commit message per file, so every transfer is documented there.
 
 Fetched API responses and file fingerprints are kept in an in-memory cache
-for the session (cleared on sign-out and before a push); nothing extra is
-written to disk.
+for the session (cleared on sign-out and before a push), and GET responses
+also go into a **bounded on-device data cache** (IndexedDB, 3 MB cap,
+oldest-first eviction, fresh for 5 minutes for commits and 1 hour for repo
+lists, trees and files). The Vault shows its size and has a **Clear data
+cache** button; the token is never stored in it.
 
 ## One file, updatable
 

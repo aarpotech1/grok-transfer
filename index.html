@@ -512,6 +512,10 @@
       <div class="usage-bar" id="vaultBar"></div>
     </div>
     <div class="status" id="vaultUsage">Vault usage: measuring…</div>
+    <div class="status" id="cacheInfo" role="status" aria-live="polite">Data cache: checking…</div>
+    <div class="row">
+      <button class="btn secondary" id="cacheClearBtn" type="button">Clear data cache</button>
+    </div>
     <label class="field" for="vaultTier">Vault space</label>
     <select id="vaultTier">
       <option value="five">5 GB — included</option>
@@ -573,7 +577,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.14.1";
+  var APP_VERSION = "2.15.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1315,6 +1319,119 @@
     }
   });
 
+  /* ---------- Persistent data cache for GitHub reads (bounded) ---------- */
+  var CACHE_DB = "grok-transfer-cache";
+  var CACHE_STORE = "cache";
+  var CACHE_MAX_BYTES = 3 * 1024 * 1024; /* 3 MB cap */
+  var cacheDb = null;
+
+  /* Commits change quickly; repo lists and trees can sit a while. */
+  function cacheTtlFor(path) {
+    return /\/commits/.test(path) ? 300000 : 3600000;
+  }
+
+  /* Which cached entries to drop, oldest first, to get under the cap. */
+  function cachePlan(entries, limit) {
+    var total = 0;
+    (entries || []).forEach(function (e) { total += (e.bytes || 0); });
+    var drop = [];
+    var sorted = (entries || []).slice().sort(function (a, b) { return (a.savedAt || 0) - (b.savedAt || 0); });
+    var i = 0;
+    while (total > limit && i < sorted.length) {
+      drop.push(sorted[i].key);
+      total -= (sorted[i].bytes || 0);
+      i++;
+    }
+    return { drop: drop, total: Math.max(0, total) };
+  }
+
+  function cacheOpen() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error("IndexedDB is not available here")); return; }
+      if (cacheDb) { resolve(cacheDb); return; }
+      var req = indexedDB.open(CACHE_DB, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(CACHE_STORE)) {
+          db.createObjectStore(CACHE_STORE, { keyPath: "key" });
+        }
+      };
+      req.onsuccess = function () { cacheDb = req.result; resolve(cacheDb); };
+      req.onerror = function () { reject(req.error || new Error("cache could not open")); };
+    });
+  }
+
+  function cacheTx(mode, fn) {
+    return cacheOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(CACHE_STORE, mode);
+        var store = tx.objectStore(CACHE_STORE);
+        var result;
+        var out = fn(store);
+        if (out && "onsuccess" in out) {
+          out.onsuccess = function () { result = out.result; };
+        }
+        tx.oncomplete = function () { resolve(result); };
+        tx.onerror = function () { reject(tx.error || new Error("cache transaction failed")); };
+      });
+    });
+  }
+
+  /* Returns the cached value, or null on a miss or an expired entry. */
+  function cacheGet(key, ttl) {
+    return cacheTx("readonly", function (store) { return store.get(key); })
+      .then(function (entry) {
+        if (!entry) return null;
+        if (Date.now() - (entry.savedAt || 0) > (ttl || 0)) return null;
+        return entry.value;
+      }).catch(function () { return null; });
+  }
+
+  function cachePut(key, value) {
+    var bytes = 0;
+    try { bytes = JSON.stringify(value).length; } catch (e) { bytes = 0; }
+    return cacheTx("readwrite", function (store) {
+      store.put({ key: key, value: value, savedAt: Date.now(), bytes: bytes });
+    }).then(cacheEnforce).then(renderCache).catch(function () {});
+  }
+
+  function cacheEnforce() {
+    return cacheTx("readonly", function (store) { return store.getAll(); }).then(function (entries) {
+      var plan = cachePlan(entries, CACHE_MAX_BYTES);
+      if (!plan.drop.length) return 0;
+      var chain = Promise.resolve();
+      plan.drop.forEach(function (key) {
+        chain = chain.then(function () {
+          return cacheTx("readwrite", function (store) { store.delete(key); });
+        });
+      });
+      return chain.then(function () { return plan.drop.length; });
+    }).catch(function () { return 0; });
+  }
+
+  function cacheClear() {
+    return cacheTx("readwrite", function (store) { store.clear(); })
+      .then(renderCache).catch(function () {});
+  }
+
+  function cacheStats() {
+    return cacheTx("readonly", function (store) { return store.getAll(); }).then(function (entries) {
+      var bytes = 0;
+      (entries || []).forEach(function (e) { bytes += (e.bytes || 0); });
+      return { count: (entries || []).length, bytes: bytes };
+    }).catch(function () { return { count: 0, bytes: 0 }; });
+  }
+
+  function renderCache() {
+    if (!$("cacheInfo")) return Promise.resolve(null);
+    return cacheStats().then(function (s) {
+      $("cacheInfo").textContent = "Data cache: " + s.count + " cached response(s), " +
+        humanSize(s.bytes) + " of " + humanSize(CACHE_MAX_BYTES) + " cap · fresh for 5 minutes " +
+        "(commits) or 1 hour (repo lists, trees, files) · cleared on sign-out and before any push.";
+      return s;
+    });
+  }
+
   /* ---------- In-memory cache (nothing is written to disk) ---------- */
   var memCache = (function () {
     var store = {};
@@ -1406,18 +1523,34 @@
     if (method === "GET" && !opts.fresh && memCache.has(cacheKey)) {
       return Promise.resolve(memCache.get(cacheKey));
     }
-    return fetch("https://api.github.com" + path, init).then(function (res) {
-      var scopes = res.headers && res.headers.get ? res.headers.get("x-oauth-scopes") : "";
-      if (typeof scopes === "string") ghScopes = scopes;
-      return res.text().then(function (t) {
-        var data = null;
-        try { data = t ? JSON.parse(t) : null; } catch (e) { data = null; }
-        if (!res.ok) {
-          var msg = data && data.message ? data.message : ("HTTP " + res.status);
-          throw new Error(msg);
-        }
-        if (method === "GET") memCache.set(cacheKey, data);
-        return data;
+    function keep(data) {
+      if (method === "GET") {
+        memCache.set(cacheKey, data);
+        cachePut(cacheKey, data);
+      }
+      return data;
+    }
+    var lookup = (method === "GET" && !opts.fresh)
+      ? cacheGet(cacheKey, cacheTtlFor(path))
+      : Promise.resolve(null);
+    return lookup.then(function (hit) {
+      if (hit !== null) {
+        memCache.set(cacheKey, hit);
+        renderCache();
+        return hit;
+      }
+      return fetch("https://api.github.com" + path, init).then(function (res) {
+        var scopes = res.headers && res.headers.get ? res.headers.get("x-oauth-scopes") : "";
+        if (typeof scopes === "string") ghScopes = scopes;
+        return res.text().then(function (t) {
+          var data = null;
+          try { data = t ? JSON.parse(t) : null; } catch (e) { data = null; }
+          if (!res.ok) {
+            var msg = data && data.message ? data.message : ("HTTP " + res.status);
+            throw new Error(msg);
+          }
+          return keep(data);
+        });
       });
     });
   }
@@ -1619,6 +1752,7 @@
     gh.verified = false;
     $("ghToken").value = "";
     memCache.clear();
+    cacheClear();
     ghPersist();
     propagateAuth();
     ghStatus("Signed out. Token removed from this device.");
@@ -1684,6 +1818,7 @@
       var done = 0;
       var failed = 0;
       memCache.clear(); /* remote state is about to change */
+      cacheClear();
       function next() {
         if (done >= files.length) {
           resolve({ pushed: files.length - failed, failed: failed });
@@ -2461,6 +2596,13 @@
     reader.readAsText(file);
   });
 
+  $("cacheClearBtn").addEventListener("click", function () {
+    cacheClear().then(function () {
+      memCache.clear();
+      $("vaultStatus").textContent = "Data cache cleared.";
+    });
+  });
+
   $("vaultPruneBtn").addEventListener("click", function () { vaultPrune(); });
 
   $("vaultClearBtn").addEventListener("click", function () {
@@ -2491,6 +2633,7 @@
     $("vaultTier").addEventListener("change", function () { setVaultTier($("vaultTier").value); });
     refreshStorage();
     renderVault();
+    renderCache();
   })();
 
   /* ---------- Memory manager: cache budget, defragment, add RAM ---------- */
@@ -3002,6 +3145,24 @@
       eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
     });
 
+    t("data cache plans eviction and sets sensible lifetimes", function () {
+      ok(cacheTtlFor("/repos/a/b/commits?sha=main") === 300000, "commits should be fresh 5 minutes");
+      ok(cacheTtlFor("/repos/a/b/git/trees/main") === 3600000, "trees should be fresh 1 hour");
+      ok(cacheTtlFor("/user/repos") === 3600000, "repo list should be fresh 1 hour");
+      eq(CACHE_MAX_BYTES, 3 * 1024 * 1024, "cache cap should be 3 MB");
+      var entries = [
+        { key: "k1", bytes: 1000, savedAt: 1 },
+        { key: "k2", bytes: 1000, savedAt: 2 },
+        { key: "k3", bytes: 1000, savedAt: 3 }
+      ];
+      eq(cachePlan(entries, 5000).drop.length, 0, "nothing dropped when under the cap");
+      eq(cachePlan(entries, 2500).drop.join(","), "k1", "oldest dropped first");
+      eq(cachePlan(entries, 1500).drop.join(","), "k1,k2", "drops until it fits");
+      eq(cachePlan(entries, 500).drop.join(","), "k1,k2,k3", "drops everything when under the floor");
+      ok(typeof cacheGet === "function" && typeof cachePut === "function" &&
+         typeof cacheClear === "function" && typeof renderCache === "function", "cache helpers missing");
+    });
+
     t("memory report and RAM budget behave", function () {
       var savedBudget = memoryState.budgetMB;
       try {
@@ -3142,7 +3303,7 @@
        "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
        "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto", "vaultTier", "vaultUpgrade",
        "vaultBar", "vaultUsage", "vaultPruneBtn", "vaultExportZipBtn",
-       "memInfo", "memDefragBtn", "memAddBtn", "memStatus",
+       "memInfo", "memDefragBtn", "memAddBtn", "memStatus", "cacheInfo", "cacheClearBtn",
        "ghSignOutBtn", "ghStatus", "ghRepoPick", "ghBranchPick", "ghCommits", "ghRefreshBtn"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
