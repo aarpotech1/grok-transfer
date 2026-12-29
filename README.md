@@ -8,6 +8,11 @@ AARPOTECH 1, FluidMilk and Grok work together on it — see [AGREEMENT.md](AGREE
 look: soft milky waves drifting behind the page and a milk-pour reveal when
 switching tabs (pure CSS, off when reduced motion is on).
 
+It is built to work inside the FreeMilk webview: saving a file uses the iOS
+share sheet (Save to Files, open in Grok, AirDrop) when the device supports
+sharing files, and falls back to an ordinary download otherwise; Copy falls
+back to a selection copy when the async clipboard API is blocked.
+
 ## Use
 
 - **To Grok**: pick files, tap *Build bundle*, then *Copy*, *Share* or *Download .md* into the Grok app.

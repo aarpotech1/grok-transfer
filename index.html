@@ -362,23 +362,33 @@
   });
 
   $("downloadBundleBtn").addEventListener("click", function () {
-    downloadText("grok-transfer-bundle.md", $("bundleOut").value, "text/markdown;charset=utf-8");
-    $("toStatus").textContent = "Bundle downloaded.";
+    saveBlob("grok-transfer-bundle.md",
+             new Blob([$("bundleOut").value], { type: "text/markdown;charset=utf-8" }));
+    $("toStatus").textContent = "Bundle ready — save it where your FreeMilk project can reach it.";
   });
 
-  $("copyBtn").addEventListener("click", function () {
-    var text = $("bundleOut").value;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(function () {
-        $("toStatus").textContent = "Copied. Paste it into Grok.";
-      }, function () {
-        $("bundleOut").select();
-        $("toStatus").textContent = "Select the bundle and copy it.";
-      });
-    } else {
-      $("bundleOut").select();
-      $("toStatus").textContent = "Select the bundle and copy it.";
+  /* Copy that also works in a webview without the async clipboard API. */
+  function copyText(text, ok) {
+    var area = $("bundleOut");
+    function legacy() {
+      area.select();
+      var done = false;
+      try { done = document.execCommand("copy"); } catch (e) { done = false; }
+      ok(done);
     }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { ok(true); }, legacy);
+    } else {
+      legacy();
+    }
+  }
+
+  $("copyBtn").addEventListener("click", function () {
+    copyText($("bundleOut").value, function (done) {
+      $("toStatus").textContent = done
+        ? "Copied. Paste it into Grok or FreeMilk."
+        : "Select the bundle and copy it.";
+    });
   });
 
   $("shareBtn").addEventListener("click", function () {
@@ -470,8 +480,20 @@
     return files;
   }
 
-  function downloadText(filename, text, mime) {
-    var blob = new Blob([text], { type: mime || "text/plain;charset=utf-8" });
+  /* Save a file the way the host allows: the iOS share sheet (Save to Files,
+     open in Grok, AirDrop…) where files can be shared, else a plain download.
+     This is what makes saving work inside the FreeMilk webview. */
+  function saveBlob(filename, blob) {
+    var file = null;
+    if (window.File && navigator.canShare) {
+      try {
+        file = new File([blob], filename, { type: blob.type || "application/octet-stream" });
+        if (navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: filename }).catch(function () {});
+          return;
+        }
+      } catch (e) { file = null; }
+    }
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
@@ -479,11 +501,12 @@
     document.body.appendChild(a);
     a.click();
     a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
 
   function download(file) {
-    downloadText(file.path.split("/").pop() || "file.txt", file.text, "text/plain;charset=utf-8");
+    saveBlob(file.path.split("/").pop() || "file.txt",
+             new Blob([file.text], { type: "text/plain;charset=utf-8" }));
   }
 
   /* ---------- Zip writer (stored, no compression, no dependencies) ---------- */
@@ -653,16 +676,8 @@
     if (!fromFiles.length) return;
     try {
       var bytes = zipFiles(fromFiles);
-      var blob = new Blob([bytes], { type: "application/zip" });
-      var url = URL.createObjectURL(blob);
-      var a = document.createElement("a");
-      a.href = url;
-      a.download = "grok-transfer-files.zip";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      $("fromStatus").textContent = "Downloaded " + fromFiles.length + " file(s) in one zip, folders kept.";
+      saveBlob("grok-transfer-files.zip", new Blob([bytes], { type: "application/zip" }));
+      $("fromStatus").textContent = "Saved " + fromFiles.length + " file(s) in one zip, folders kept.";
     } catch (err) {
       fromFiles.forEach(function (f, i) {
         setTimeout(function () { download(f); }, i * 350);
