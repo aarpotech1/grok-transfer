@@ -22,6 +22,11 @@ with repo read/write for the repositories you use). The token is kept on the
 device in local storage and is only sent to `api.github.com`; **Sign out**
 removes it.
 
+A saved token activates automatically when the app opens: it is checked
+against `api.github.com/user`, the account (@login) is shown, and the status
+line reports "authenticity verified ✓" plus the permissions GitHub lists for
+the token (classic scopes, or "fine-grained token" when none are listed).
+
 - **Import files from repo** reads the repository tree on the chosen branch
   and adds its text files (up to 30, 200 KB each) to the To Grok list, so they
   can be bundled for Grok or FreeMilk in one step.

@@ -354,7 +354,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.1.0";
+  var APP_VERSION = "2.2.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1095,7 +1095,8 @@
 
   /* ---------- GitHub (sign-in token kept on this device) ---------- */
   var GH_KEY = "grok-transfer-github";
-  var gh = { token: "", repo: "", branch: "main", login: "" };
+  var gh = { token: "", repo: "", branch: "main", login: "", verified: false };
+  var ghScopes = "";
 
   function loadSettings(key) {
     try {
@@ -1157,6 +1158,8 @@
       return Promise.resolve(memCache.get(cacheKey));
     }
     return fetch("https://api.github.com" + path, init).then(function (res) {
+      var scopes = res.headers && res.headers.get ? res.headers.get("x-oauth-scopes") : "";
+      if (typeof scopes === "string") ghScopes = scopes;
       return res.text().then(function (t) {
         var data = null;
         try { data = t ? JSON.parse(t) : null; } catch (e) { data = null; }
@@ -1176,6 +1179,38 @@
 
   function ghStatus(text) { $("ghStatus").textContent = text; }
 
+  /* What the token lets us do, as GitHub reports it. */
+  function formatScopes(raw) {
+    var list = String(raw || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
+    if (!list.length) return "fine-grained token (no classic scopes listed)";
+    return "scopes: " + list.join(", ");
+  }
+
+  /* Verify the token against GitHub and show who it belongs to. */
+  function ghVerify(auto) {
+    if (!gh.token) {
+      ghStatus("Save a GitHub token to work with your repositories.");
+      return;
+    }
+    if (typeof fetch !== "function" || navigator.onLine === false) {
+      ghStatus(auto
+        ? "Saved token on this device — offline, so authenticity not checked yet."
+        : "Offline — authenticity not checked yet.");
+      return;
+    }
+    ghStatus(auto ? "Activating saved account…" : "Checking token…");
+    ghApi("/user", { fresh: true }).then(function (user) {
+      gh.login = user && user.login ? user.login : "";
+      gh.verified = true;
+      ghPersist();
+      ghStatus("Signed in as @" + gh.login + " · authenticity verified ✓ · " +
+        formatScopes(ghScopes) + " — token kept on this device.");
+    }).catch(function (err) {
+      gh.verified = false;
+      ghStatus("Token not verified (" + err.message + ") — sign in again.");
+    });
+  }
+
   function ghInit() {
     var saved = loadSettings(GH_KEY);
     gh.token = saved.token || "";
@@ -1186,9 +1221,7 @@
     $("ghRepo").value = gh.repo;
     $("ghBranch").value = gh.branch;
     if (gh.token) {
-      ghStatus(gh.login
-        ? "Signed in as @" + gh.login + " — token kept on this device."
-        : "Token saved on this device. Tap Sign in to check it.");
+      ghVerify(true);
     } else {
       ghStatus("Save a GitHub token to work with your repositories.");
     }
@@ -1207,14 +1240,8 @@
       return;
     }
     ghPersist();
-    ghStatus("Checking token…");
-    ghApi("/user").then(function (user) {
-      gh.login = user && user.login ? user.login : "";
-      ghPersist();
-      ghStatus("Signed in as @" + gh.login + " — token kept on this device.");
-    }).catch(function (err) {
-      ghStatus("Sign-in failed: " + err.message);
-    });
+    memCache.clear();
+    ghVerify(false);
   });
 
   $("ghSignOutBtn").addEventListener("click", function () {
@@ -1549,10 +1576,18 @@
       eq(fileHash(g), first, "same content, same hash");
     });
 
+    t("token scopes are described clearly", function () {
+      eq(formatScopes("repo, read:org"), "scopes: repo, read:org", "classic list");
+      ok(/fine-grained/.test(formatScopes("")), "empty scopes should read as fine-grained");
+      ok(/fine-grained/.test(formatScopes(null)), "null scopes should read as fine-grained");
+    });
+
     t("github status and helpers exist", function () {
       ok(typeof ghApi === "function", "ghApi missing");
       ok(typeof ghPersist === "function", "ghPersist missing");
       ok(typeof ghStatus === "function", "ghStatus missing");
+      ok(typeof ghVerify === "function", "ghVerify missing");
+      ok(typeof ghInit === "function", "ghInit missing");
     });
 
     t("save and copy paths exist", function () {

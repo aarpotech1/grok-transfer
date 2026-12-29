@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.1.0",
-  "released": "2026-01-02",
+  "version": "2.2.0",
+  "released": "2026-01-03",
   "notes": [
-    "GitHub tab: sign in with a token kept on the device, import repository files into a bundle, and push split files back to a repository."
+    "GitHub accounts activate automatically on open and their authenticity is verified against GitHub."
   ]
 }
