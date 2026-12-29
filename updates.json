@@ -1,8 +1,1 @@
-{
-  "app": "Grok Transfer",
-  "version": "2.17.1",
-  "released": "2026-01-23",
-  "notes": [
-    "Page title now names all three: FluidMilk, Grok and Muse AI."
-  ]
-}
+{"app":"Grok Transfer","notes":["Page title now names all three: FluidMilk, Grok and Muse AI.","Master ON/OFF switch added — the whole program halts while OFF.","Opening sync — everything syncs together when the program opens and stays up to date."],"released":"2026-12-29","version":"2.17.3"}
