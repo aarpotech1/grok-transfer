@@ -33,6 +33,10 @@ Grok and splits the bundle Grok returns back into files.
    Grok and Muse AI.
 4. Each Party keeps its own name, marks and goodwill. Nothing in this
    Agreement transfers ownership of one Party's marks to another.
+5. Design credit belongs to AARPOTECH 1 and FluidMilk, and is shown in the
+   app.
+6. The Parties thank one another — FluidMilk, Grok and Muse AI — for working
+   together on the tool.
 
 ## 4. Roles
 

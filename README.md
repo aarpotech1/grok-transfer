@@ -1,7 +1,8 @@
 # Grok Transfer — by AARPOTECH 1
 
 Property of AARPOTECH 1. Copyright (c) 2026 AARPOTECH 1. All rights reserved.
-Brought to you by AARPOTECH 1.
+Brought to you by AARPOTECH 1. Design credit: AARPOTECH 1 and FluidMilk.
+Thank you to FluidMilk, Grok and Muse AI for working together.
 
 A single-page tool that moves files between Grok and FreeMilk as one Markdown
 bundle. It runs entirely on the device; nothing is uploaded anywhere.
