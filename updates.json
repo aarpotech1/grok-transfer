@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.6.0",
-  "released": "2026-01-08",
+  "version": "2.7.0",
+  "released": "2026-01-09",
   "notes": [
-    "Shared sign-in: authenticated in one, authenticated in all three — with an on/off switch for each entity."
+    "Vault tab: local IndexedDB storage roomy enough for 100 MB+ backups, with auto-backup, restore, export and import."
   ]
 }

@@ -15,6 +15,23 @@ share sheet (Save to Files, open in Grok, AirDrop) when the device supports
 sharing files, and falls back to an ordinary download otherwise; Copy falls
 back to a selection copy when the async clipboard API is blocked.
 
+## Vault — local storage
+
+The **Vault** tab keeps backups on the device in IndexedDB (not the tiny
+~5 MB local-storage bucket), sized for 100 MB or more.
+
+- The header line reports how much local storage is used and available, and
+  says whether there is "enough room for 100 MB backups". The app asks the
+  browser for persistent storage on the first backup.
+- **Back up To Grok files**, **Back up bundle** and **Back up split files**
+  save what is currently in those places; **Auto-backup** does the same
+  automatically whenever a bundle is built or a reply is split.
+- Each saved item lists its path, which side it came from, its size, and has
+  **restore** and **delete**. Restoring puts it straight back in To Grok or
+  From Grok.
+- **Export backup** writes `grok-transfer-backup.json` (share sheet or
+  download); **Import backup** loads one back in; **Clear vault** empties it.
+
 ## Shared sign-in
 
 Sign in once and the authentication carries to all three entities — Grok,

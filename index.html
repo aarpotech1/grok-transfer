@@ -120,6 +120,9 @@
   @media (prefers-reduced-motion: reduce) {
     body::before, body::after, section.panel.on { animation: none; }
   }
+  @media (max-width: 430px) {
+    nav.tabs button { font-size: 13px; padding: 8px 6px; }
+  }
   h2 { font-size: 16px; margin: 0 0 6px; }
   p.note { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
   code {
@@ -297,6 +300,7 @@
     <button id="tabTo" role="tab" type="button" aria-selected="true" aria-controls="panelTo">To Grok</button>
     <button id="tabFrom" role="tab" type="button" aria-selected="false" aria-controls="panelFrom" tabindex="-1">From Grok</button>
     <button id="tabGh" role="tab" type="button" aria-selected="false" aria-controls="panelGh" tabindex="-1">GitHub</button>
+    <button id="tabVault" role="tab" type="button" aria-selected="false" aria-controls="panelVault" tabindex="-1">Vault</button>
   </nav>
 
   <section class="panel on" id="panelTo" role="tabpanel" aria-labelledby="tabTo">
@@ -395,6 +399,29 @@
     <div class="status" id="ghStatus" role="status" aria-live="polite"></div>
   </section>
 
+  <section class="panel" id="panelVault" role="tabpanel" aria-labelledby="tabVault">
+    <h2>Vault — local storage</h2>
+    <p class="note">Backups stay on this device in the browser's own storage (IndexedDB), roomy enough for 100 MB or more of files. Nothing is uploaded.</p>
+    <div class="status" id="storageInfo" role="status" aria-live="polite">Checking local storage…</div>
+    <div class="row">
+      <button class="btn secondary" id="vaultSaveToBtn" type="button">Back up To Grok files</button>
+      <button class="btn secondary" id="vaultSaveBundleBtn" type="button">Back up bundle</button>
+      <button class="btn secondary" id="vaultSaveFromBtn" type="button">Back up split files</button>
+    </div>
+    <div class="row">
+      <button class="btn secondary" id="vaultExportBtn" type="button">Export backup</button>
+      <button class="btn secondary" id="vaultImportBtn" type="button">Import backup</button>
+      <button class="btn secondary" id="vaultClearBtn" type="button">Clear vault</button>
+      <input type="file" id="vaultPicker" accept=".json,application/json" hidden>
+    </div>
+    <label class="field" style="display:flex;align-items:center;gap:8px;min-height:44px">
+      <input type="checkbox" id="vaultAuto" style="width:20px;height:20px">
+      Auto-backup everything as it is built or split
+    </label>
+    <ul class="files" id="vaultList"></ul>
+    <div class="status" id="vaultStatus" role="status" aria-live="polite"></div>
+  </section>
+
   <footer>
     <details id="aboutBox">
       <summary>About, credits and agreement</summary>
@@ -422,7 +449,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.6.0";
+  var APP_VERSION = "2.7.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -487,8 +514,8 @@
   });
 
   /* ---------- Tabs ---------- */
-  var TABS = ["To", "From", "Gh"];
-  var TAB_KEYS = ["to", "from", "gh"];
+  var TABS = ["To", "From", "Gh", "Vault"];
+  var TAB_KEYS = ["to", "from", "gh", "vault"];
   function show(which) {
     var idx = TAB_KEYS.indexOf(which);
     if (idx === -1) idx = 0;
@@ -522,7 +549,8 @@
   function humanSize(n) {
     if (n < 1024) return n + " B";
     if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
-    return (n / (1024 * 1024)).toFixed(1) + " MB";
+    if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(1) + " MB";
+    return (n / (1024 * 1024 * 1024)).toFixed(2) + " GB";
   }
 
   function renderTo() {
@@ -780,6 +808,10 @@
       files.push({ path: "grok-transfer-bundle.md", text: text });
       ghAutoSync(files, "the bundle", "FluidMilk", $("toParty").value);
     }
+    var backup = toFiles.slice();
+    backup.push({ path: "grok-transfer-bundle.md", text: text });
+    backupAuto("to", backup);
+    backupAuto("bundle", [{ path: "grok-transfer-bundle.md", text: text }]);
   });
 
   $("downloadBundleBtn").addEventListener("click", function () {
@@ -1099,7 +1131,10 @@
       return f;
     });
     renderFrom();
-    if (!fromRepo) ghAutoSync(fromFiles, "the reply", $("fromParty").value, "FluidMilk");
+    if (!fromRepo) {
+      ghAutoSync(fromFiles, "the reply", $("fromParty").value, "FluidMilk");
+      backupAuto("from", fromFiles);
+    }
   }
 
   $("splitBtn").addEventListener("click", function () {
@@ -1789,6 +1824,261 @@
     });
   }
 
+  /* ---------- Local vault: IndexedDB storage on this device ---------- */
+  var VAULT_DB = "grok-transfer-vault";
+  var VAULT_STORE = "items";
+  var VAULT_TARGET = 100 * 1024 * 1024; /* aim for 100 MB of backup room */
+  var VAULT_KEY = "grok-transfer-vault-auto";
+
+  function capacityNote(quota) {
+    return (quota || 0) >= VAULT_TARGET
+      ? "enough room for 100 MB backups"
+      : "less than 100 MB available";
+  }
+
+  var vaultDb = null;
+  function vaultOpen() {
+    return new Promise(function (resolve, reject) {
+      if (!window.indexedDB) { reject(new Error("IndexedDB is not available here")); return; }
+      if (vaultDb) { resolve(vaultDb); return; }
+      var req = indexedDB.open(VAULT_DB, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(VAULT_STORE)) {
+          db.createObjectStore(VAULT_STORE, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = function () { vaultDb = req.result; resolve(vaultDb); };
+      req.onerror = function () { reject(req.error || new Error("vault could not open")); };
+    });
+  }
+
+  function vaultTx(mode, fn) {
+    return vaultOpen().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(VAULT_STORE, mode);
+        var store = tx.objectStore(VAULT_STORE);
+        var result;
+        var out = fn(store);
+        if (out && out.onsuccess) {
+          out.onsuccess = function () { result = out.result; };
+        }
+        tx.oncomplete = function () { resolve(result); };
+        tx.onerror = function () { reject(tx.error || new Error("vault transaction failed")); };
+      });
+    });
+  }
+
+  function vaultPut(items) {
+    return vaultTx("readwrite", function (store) {
+      items.forEach(function (it) { store.put(it); });
+    }).then(function () { return items.length; });
+  }
+
+  function vaultAll() {
+    return vaultTx("readonly", function (store) { return store.getAll(); })
+      .then(function (items) { return (items || []).sort(function (a, b) { return b.savedAt - a.savedAt; }); });
+  }
+
+  function vaultDelete(id) {
+    return vaultTx("readwrite", function (store) { store.delete(id); });
+  }
+
+  function vaultClear() {
+    return vaultTx("readwrite", function (store) { store.clear(); });
+  }
+
+  function refreshStorage() {
+    var info = $("storageInfo");
+    if (!(navigator.storage && navigator.storage.estimate)) {
+      info.textContent = "Local storage: size report unavailable here — the vault still saves on this device.";
+      return Promise.resolve(null);
+    }
+    return navigator.storage.estimate().then(function (est) {
+      var quota = est.quota || 0;
+      var usage = est.usage || 0;
+      info.textContent = "Local storage: " + humanSize(usage) + " used of " + humanSize(quota) +
+        " available — " + capacityNote(quota) + ".";
+      return est;
+    }).catch(function () {
+      info.textContent = "Local storage: could not read the size.";
+      return null;
+    });
+  }
+
+  function askPersistentStorage() {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(function () {});
+    }
+  }
+
+  function vaultAutoOn() {
+    return !!($("vaultAuto") && $("vaultAuto").checked);
+  }
+
+  function backupAuto(kind, files) {
+    if (vaultAutoOn()) vaultSave(kind, files);
+  }
+
+  function vaultSave(kind, files) {
+    var now = Date.now();
+    var items = files.filter(function (f) { return typeof f.text === "string"; }).map(function (f) {
+      return {
+        id: kind + ":" + f.path,
+        kind: kind,
+        path: f.path,
+        text: f.text,
+        size: utf8(f.text).length,
+        savedAt: now
+      };
+    });
+    if (!items.length) {
+      $("vaultStatus").textContent = "Nothing to back up yet.";
+      return Promise.resolve(0);
+    }
+    askPersistentStorage();
+    return vaultPut(items).then(function (n) {
+      $("vaultStatus").textContent = "Backed up " + n + " file(s) into local storage.";
+      refreshStorage();
+      renderVault();
+      return n;
+    }).catch(function (err) {
+      $("vaultStatus").textContent = "Backup failed: " + err.message;
+      return 0;
+    });
+  }
+
+  function vaultRestore(item) {
+    if (item.kind === "to") {
+      addTextFile(item.path, item.text);
+      renderTo();
+      show("to");
+      $("vaultStatus").textContent = "Restored " + item.path + " to To Grok.";
+    } else if (item.kind === "bundle") {
+      $("bundleIn").value = item.text;
+      splitAndRender(item.text, true);
+      show("from");
+      $("vaultStatus").textContent = "Restored the bundle into From Grok — " + fromFiles.length + " file(s).";
+    } else {
+      var text = bundleFor([{ path: item.path, text: item.text }]);
+      $("bundleIn").value = text;
+      splitAndRender(text, true);
+      show("from");
+      $("vaultStatus").textContent = "Restored " + item.path + " into From Grok.";
+    }
+  }
+
+  function renderVault() {
+    var list = $("vaultList");
+    list.innerHTML = "";
+    return vaultAll().then(function (items) {
+      if (!items.length) {
+        $("vaultStatus").textContent = "The vault is empty. Back up files or a bundle to keep them on this device.";
+        return;
+      }
+      items.forEach(function (item) {
+        var li = document.createElement("li");
+        var p = document.createElement("span");
+        p.className = "path";
+        p.textContent = item.path;
+        var s = document.createElement("span");
+        s.className = "size";
+        s.textContent = humanSize(item.size || 0);
+        var kind = document.createElement("span");
+        kind.className = "size";
+        kind.textContent = item.kind === "to" ? "To Grok" : item.kind === "bundle" ? "bundle" : "From Grok";
+        var r = document.createElement("button");
+        r.textContent = "restore";
+        r.addEventListener("click", function () { vaultRestore(item); });
+        var d = document.createElement("button");
+        d.textContent = "delete";
+        d.addEventListener("click", function () {
+          vaultDelete(item.id).then(renderVault);
+        });
+        li.appendChild(p);
+        li.appendChild(kind);
+        li.appendChild(s);
+        li.appendChild(r);
+        li.appendChild(d);
+        list.appendChild(li);
+      });
+    }).catch(function (err) {
+      $("vaultStatus").textContent = "Vault unavailable: " + err.message;
+    });
+  }
+
+  $("vaultSaveToBtn").addEventListener("click", function () { vaultSave("to", toFiles); });
+  $("vaultSaveBundleBtn").addEventListener("click", function () {
+    var text = $("bundleOut").value;
+    if (!text) { $("vaultStatus").textContent = "Build a bundle first."; return; }
+    vaultSave("bundle", [{ path: "grok-transfer-bundle.md", text: text }]);
+  });
+  $("vaultSaveFromBtn").addEventListener("click", function () { vaultSave("from", fromFiles); });
+
+  $("vaultExportBtn").addEventListener("click", function () {
+    vaultAll().then(function (items) {
+      if (!items.length) { $("vaultStatus").textContent = "Nothing to export — the vault is empty."; return; }
+      var json = JSON.stringify({ app: "Grok Transfer", exported: new Date().toISOString(), items: items });
+      saveBlob("grok-transfer-backup.json", new Blob([json], { type: "application/json" }));
+      $("vaultStatus").textContent = "Exported " + items.length + " item(s) as grok-transfer-backup.json.";
+    }).catch(function (err) {
+      $("vaultStatus").textContent = "Export failed: " + err.message;
+    });
+  });
+
+  $("vaultImportBtn").addEventListener("click", function () { $("vaultPicker").click(); });
+
+  $("vaultPicker").addEventListener("change", function (e) {
+    var file = e.target.files && e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var data;
+      try { data = JSON.parse(String(reader.result || "")); } catch (err) {
+        $("vaultStatus").textContent = "That backup file is not valid JSON.";
+        return;
+      }
+      var items = (data && data.items ? data.items : []).filter(function (it) {
+        return it && typeof it.path === "string" && typeof it.text === "string";
+      });
+      if (!items.length) { $("vaultStatus").textContent = "No files found in that backup."; return; }
+      vaultPut(items).then(function (n) {
+        $("vaultStatus").textContent = "Imported " + n + " item(s) into the vault.";
+        renderVault();
+        refreshStorage();
+      }).catch(function (err) {
+        $("vaultStatus").textContent = "Import failed: " + err.message;
+      });
+    };
+    reader.onerror = function () { $("vaultStatus").textContent = "That backup file could not be read."; };
+    reader.readAsText(file);
+  });
+
+  $("vaultClearBtn").addEventListener("click", function () {
+    vaultClear().then(function () {
+      $("vaultStatus").textContent = "Vault cleared.";
+      renderVault();
+      refreshStorage();
+    }).catch(function (err) {
+      $("vaultStatus").textContent = "Could not clear: " + err.message;
+    });
+  });
+
+  $("vaultAuto").addEventListener("change", function () {
+    saveSettings(VAULT_KEY, { auto: !!$("vaultAuto").checked });
+    $("vaultStatus").textContent = $("vaultAuto").checked
+      ? "Auto-backup is on — bundles and split files are saved to the vault."
+      : "Auto-backup is off.";
+  });
+
+  (function vaultInit() {
+    var saved = loadSettings(VAULT_KEY);
+    $("vaultAuto").checked = !!saved.auto;
+    refreshStorage();
+    renderVault();
+  })();
+
   /* ---------- Diagnostics ---------- */
   function diagTests() {
     var tests = [];
@@ -2160,6 +2450,23 @@
       try { window.localStorage.removeItem(key); } catch (e) {}
     });
 
+    t("sizes reach gigabytes for big backups", function () {
+      eq(humanSize(1024 * 1024 * 1024), "1.00 GB", "1 GB");
+      eq(humanSize(250 * 1024 * 1024), "250.0 MB", "250 MB");
+    });
+
+    t("vault is set up for 100 MB of backups", function () {
+      eq(VAULT_TARGET, 100 * 1024 * 1024, "target should be 100 MB");
+      ok(/100 MB/.test(capacityNote(VAULT_TARGET)), "exact quota should be enough");
+      ok(/100 MB/.test(capacityNote(1024 * 1024 * 1024)), "1 GB should be enough");
+      ok(/less than 100 MB/.test(capacityNote(5 * 1024 * 1024)), "5 MB should be too little");
+      ok(typeof vaultOpen === "function" && typeof vaultPut === "function" &&
+         typeof vaultAll === "function" && typeof vaultDelete === "function" &&
+         typeof vaultClear === "function" && typeof vaultSave === "function" &&
+         typeof vaultRestore === "function" && typeof vaultAutoOn === "function", "vault helpers missing");
+      eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
+    });
+
     t("github status and helpers exist", function () {
       ok(typeof ghApi === "function", "ghApi missing");
       ok(typeof ghPersist === "function", "ghPersist missing");
@@ -2183,6 +2490,9 @@
        "toParty", "fromParty", "toTitle", "fromTitle",
        "driversBox", "driversBtn", "healthStatus",
        "ssoMaster", "ssoGrok", "ssoFluidmilk", "ssoMuse",
+       "tabVault", "panelVault", "storageInfo", "vaultList", "vaultStatus",
+       "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
+       "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto",
        "ghSignOutBtn", "ghStatus"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
