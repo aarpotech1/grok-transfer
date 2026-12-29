@@ -269,6 +269,79 @@
   .driver .dot.fail { background: var(--bad); }
   .driver .dname { font-weight: 600; color: var(--ink); flex: 1 1 90px; }
   .driver .dstate { color: var(--muted); }
+  /* GitHub look for the GitHub tab */
+  #panelGh {
+    --gh-bg: #f6f8fa;
+    --gh-line: #d0d7de;
+    --gh-text: #1f2328;
+    --gh-muted: #59636e;
+    --gh-green: #1f883d;
+    --gh-link: #0969da;
+    --gh-row: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    #panelGh {
+      --gh-bg: #0d1117;
+      --gh-line: #30363d;
+      --gh-text: #e6edf3;
+      --gh-muted: #8b949e;
+      --gh-green: #238636;
+      --gh-link: #4493f8;
+      --gh-row: #161b22;
+    }
+  }
+  #panelGh.on { background: var(--gh-bg); border-color: var(--gh-line); }
+  #panelGh h2, #panelGh h3, #panelGh label.field { color: var(--gh-text); }
+  #panelGh p.note, #panelGh .status, #panelGh .dstate { color: var(--gh-muted); }
+  #panelGh input, #panelGh select {
+    background: var(--gh-row);
+    border-color: var(--gh-line);
+    color: var(--gh-text);
+  }
+  #panelGh .btn {
+    border-color: var(--gh-green);
+    background: var(--gh-green);
+    color: #fff;
+    border-radius: 8px;
+  }
+  #panelGh .btn.secondary {
+    background: var(--gh-row);
+    color: var(--gh-text);
+    border-color: var(--gh-line);
+  }
+  .gh-commits {
+    margin-top: 12px;
+    border: 1px solid var(--gh-line);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--gh-row);
+  }
+  .gh-commits-head {
+    padding: 8px 12px;
+    background: var(--gh-bg);
+    border-bottom: 1px solid var(--gh-line);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gh-text);
+  }
+  .gh-commit {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--gh-line);
+    font-size: 12px;
+    color: var(--gh-text);
+  }
+  .gh-commit:last-child { border-bottom: 0; }
+  .gh-sha {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--gh-link);
+    font-size: 11px;
+  }
+  .gh-date { color: var(--gh-muted); font-size: 11px; margin-left: auto; white-space: nowrap; }
+  .gh-empty { padding: 10px 12px; font-size: 12px; color: var(--gh-muted); }
   footer {
     margin-top: 26px;
     padding-top: 12px;
@@ -359,8 +432,16 @@
     <input type="password" id="ghToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ghp_… or github_pat_…">
     <label class="field" for="ghRepo">Repository (owner/repo)</label>
     <input type="text" id="ghRepo" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="aarpotech1/grok-transfer">
+    <label class="field" for="ghRepoPick">Or pick one of your repositories</label>
+    <select id="ghRepoPick">
+      <option value="">Sign in to list your repositories</option>
+    </select>
     <label class="field" for="ghBranch">Branch</label>
     <input type="text" id="ghBranch" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="main" value="main">
+    <label class="field" for="ghBranchPick">Or pick a branch</label>
+    <select id="ghBranchPick">
+      <option value="">Pick a repository first</option>
+    </select>
     <div class="row">
       <button class="btn" id="ghSignInBtn" type="button">Sign in</button>
       <button class="btn secondary" id="ghSignOutBtn" type="button">Sign out</button>
@@ -396,6 +477,13 @@
       <input type="checkbox" id="ssoMuse" style="width:20px;height:20px">
       Muse AI
     </label>
+    <div class="row">
+      <button class="btn secondary" id="ghRefreshBtn" type="button">Refresh repository view</button>
+    </div>
+    <div class="gh-commits" id="ghCommits">
+      <div class="gh-commits-head">Recent commits</div>
+      <div class="gh-empty">Sign in and pick a repository to see its latest commits.</div>
+    </div>
     <div class="status" id="ghStatus" role="status" aria-live="polite"></div>
   </section>
 
@@ -456,7 +544,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- Version and updates ---------- */
-  var APP_VERSION = "2.9.0";
+  var APP_VERSION = "2.10.0";
 
   function versionParts(v) {
     return String(v || "0").replace(/^v/i, "").split(".").map(function (n) {
@@ -1297,6 +1385,118 @@
 
   function ghStatus(text) { $("ghStatus").textContent = text; }
 
+  /* ---------- Repository view: repos, branches, recent commits ---------- */
+  function ghLoadRepos() {
+    var sel = $("ghRepoPick");
+    if (!gh.token || !gh.verified) {
+      sel.innerHTML = "";
+      var p = document.createElement("option");
+      p.value = "";
+      p.textContent = "Sign in to list your repositories";
+      sel.appendChild(p);
+      return Promise.resolve();
+    }
+    return ghApi("/user/repos?per_page=100&sort=updated").then(function (repos) {
+      sel.innerHTML = "";
+      var ph = document.createElement("option");
+      ph.value = "";
+      ph.textContent = repos && repos.length ? "Choose a repository…" : "No repositories found";
+      sel.appendChild(ph);
+      (repos || []).forEach(function (r) {
+        var o = document.createElement("option");
+        o.value = r.full_name;
+        o.textContent = r.full_name + (r.private ? " (private)" : "");
+        sel.appendChild(o);
+      });
+      if (gh.repo && sel.querySelector('option[value="' + gh.repo + '"]')) sel.value = gh.repo;
+    }).catch(function (err) {
+      ghStatus("Could not list repositories: " + err.message);
+    });
+  }
+
+  function ghLoadBranches() {
+    var sel = $("ghBranchPick");
+    sel.innerHTML = "";
+    function only(text) {
+      var o = document.createElement("option");
+      o.value = "";
+      o.textContent = text;
+      sel.appendChild(o);
+    }
+    if (!gh.token || !gh.verified || !validRepo(gh.repo)) { only("Pick a repository first"); return Promise.resolve(); }
+    return ghApi("/repos/" + gh.repo + "/branches?per_page=100").then(function (branches) {
+      sel.innerHTML = "";
+      (branches || []).forEach(function (b) {
+        var o = document.createElement("option");
+        o.value = b.name;
+        o.textContent = b.name;
+        sel.appendChild(o);
+      });
+      if (!sel.options.length) {
+        only("No branches listed");
+      } else if (sel.querySelector('option[value="' + gh.branch + '"]')) {
+        sel.value = gh.branch;
+      } else {
+        gh.branch = sel.options[0].value;
+        $("ghBranch").value = gh.branch;
+        ghPersist();
+      }
+    }).catch(function (err) {
+      sel.innerHTML = "";
+      only("Could not list branches");
+      ghStatus("Branch list failed: " + err.message);
+    });
+  }
+
+  function ghLoadCommits() {
+    var box = $("ghCommits");
+    box.innerHTML = "";
+    var head = document.createElement("div");
+    head.className = "gh-commits-head";
+    head.textContent = "Recent commits";
+    box.appendChild(head);
+    var empty = document.createElement("div");
+    empty.className = "gh-empty";
+    box.appendChild(empty);
+    if (!gh.token || !gh.verified || !validRepo(gh.repo)) {
+      empty.textContent = "Sign in and pick a repository to see its latest commits.";
+      return Promise.resolve();
+    }
+    empty.textContent = "Loading commits for " + gh.repo + "@" + gh.branch + "…";
+    return ghApi("/repos/" + gh.repo + "/commits?sha=" + encodeURIComponent(gh.branch) + "&per_page=10")
+      .then(function (commits) {
+        if (!commits || !commits.length) {
+          empty.textContent = "No commits yet on " + gh.branch + ".";
+          return;
+        }
+        box.removeChild(empty);
+        commits.forEach(function (c) {
+          var row = document.createElement("div");
+          row.className = "gh-commit";
+          var sha = document.createElement("span");
+          sha.className = "gh-sha";
+          sha.textContent = String(c.sha || "").slice(0, 7);
+          var msg = document.createElement("span");
+          msg.textContent = c.commit && c.commit.message
+            ? c.commit.message.split("\n")[0] : "(no message)";
+          var date = document.createElement("span");
+          date.className = "gh-date";
+          date.textContent = c.commit && c.commit.author && c.commit.author.date
+            ? String(c.commit.author.date).slice(0, 10) : "";
+          row.appendChild(sha);
+          row.appendChild(msg);
+          row.appendChild(date);
+          box.appendChild(row);
+        });
+      }).catch(function (err) {
+        empty.textContent = "Could not load commits: " + err.message;
+      });
+  }
+
+  function ghRefreshView() {
+    return ghLoadRepos().then(ghLoadBranches).then(ghLoadCommits);
+  }
+
   /* What the token lets us do, as GitHub reports it. */
   function formatScopes(raw) {
     var list = String(raw || "").split(",").map(function (s) { return s.trim(); }).filter(Boolean);
@@ -1325,6 +1525,7 @@
       ghStatus("Signed in as @" + gh.login + " · authenticity verified ✓ · " +
         formatScopes(ghScopes) + " — token kept on this device.");
       propagateAuth();
+      ghRefreshView();
     }).catch(function (err) {
       gh.verified = false;
       ghStatus("Token not verified (" + err.message + ") — sign in again.");
@@ -1441,6 +1642,7 @@
       function next() {
         if (done >= files.length) {
           resolve({ pushed: files.length - failed, failed: failed });
+          ghLoadCommits();
           return;
         }
         var f = files[done];
@@ -1821,7 +2023,34 @@
   function startUpkeep() {
     loadSso();
     renderDrivers();
-    ghInit();
+    $("ghRepoPick").addEventListener("change", function () {
+    var name = $("ghRepoPick").value;
+    if (!name) return;
+    gh.repo = name;
+    $("ghRepo").value = name;
+    ghPersist();
+    ghLoadBranches().then(ghLoadCommits);
+  });
+
+  $("ghBranchPick").addEventListener("change", function () {
+    var name = $("ghBranchPick").value;
+    if (!name) return;
+    gh.branch = name;
+    $("ghBranch").value = name;
+    ghPersist();
+    ghLoadCommits();
+  });
+
+  $("ghRefreshBtn").addEventListener("click", function () {
+    ghReadForm();
+    if (!gh.token) { ghStatus("Sign in with a GitHub token first."); return; }
+    ghStatus("Refreshing your repositories…");
+    ghRefreshView().then(function () {
+      ghStatus("Repository view refreshed" + (gh.repo ? " — " + gh.repo + "@" + gh.branch + "." : "."));
+    });
+  });
+
+  ghInit();
     propagateAuth();
     checkDrivers(false);
     setInterval(function () { selfCheck(); }, SELF_CHECK_EVERY);
@@ -2521,6 +2750,14 @@
       eq(typeof window.indexedDB, "object", "IndexedDB missing in this browser");
     });
 
+    t("github view helpers exist", function () {
+      ok(typeof ghLoadRepos === "function", "ghLoadRepos missing");
+      ok(typeof ghLoadBranches === "function", "ghLoadBranches missing");
+      ok(typeof ghLoadCommits === "function", "ghLoadCommits missing");
+      ok(typeof ghRefreshView === "function", "ghRefreshView missing");
+      ok($("ghCommits").className.indexOf("gh-commits") !== -1, "commit list should use the GitHub look");
+    });
+
     t("github status and helpers exist", function () {
       ok(typeof ghApi === "function", "ghApi missing");
       ok(typeof ghPersist === "function", "ghPersist missing");
@@ -2547,7 +2784,7 @@
        "tabVault", "panelVault", "storageInfo", "vaultList", "vaultStatus",
        "vaultSaveToBtn", "vaultSaveBundleBtn", "vaultSaveFromBtn", "vaultExportBtn",
        "vaultImportBtn", "vaultClearBtn", "vaultPicker", "vaultAuto", "vaultTier", "vaultUpgrade",
-       "ghSignOutBtn", "ghStatus"].forEach(function (id) {
+       "ghSignOutBtn", "ghStatus", "ghRepoPick", "ghBranchPick", "ghCommits", "ghRefreshBtn"].forEach(function (id) {
         ok(document.getElementById(id), "missing element #" + id);
       });
     });

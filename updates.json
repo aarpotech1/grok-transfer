@@ -1,8 +1,8 @@
 {
   "app": "Grok Transfer",
-  "version": "2.9.0",
-  "released": "2026-01-12",
+  "version": "2.10.0",
+  "released": "2026-01-13",
   "notes": [
-    "Vault tiers: 5 GB included, and the full 9 GB space as a $1 upgrade, shown in the app."
+    "GitHub tab with a GitHub look: pick from your repositories, switch branches, and see recent commits."
   ]
 }

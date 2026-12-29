@@ -83,8 +83,20 @@ is safe on GitHub and nothing is lost.
 
 ## GitHub
 
-The **GitHub** tab signs in with a GitHub token (classic or fine-grained,
-with repo read/write for the repositories you use). The token is kept on the
+The **GitHub** tab wears GitHub's own colours (light and dark) and covers
+repository work:
+
+- **Sign in** with a GitHub token; pick from your repositories with the
+  **Or pick one of your repositories** menu (or type `owner/repo`), and pick a
+  **branch** the same way.
+- **Recent commits** shows the last ten commits on the chosen branch, with
+  short SHA, message and date — refreshed after every push and by **Refresh
+  repository view**.
+- **Pull files → To Grok**, **Pull bundle → From Grok**, **Push To Grok → repo**,
+  **Push split files → repo**, **Sync everything → repo**, and **Auto-sync**.
+
+Sign in with a GitHub token (classic or fine-grained, with repo read/write for
+the repositories you use). The token is kept on the
 device in local storage and is only sent to `api.github.com`; **Sign out**
 removes it.
 
