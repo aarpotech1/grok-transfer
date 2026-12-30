@@ -37,6 +37,7 @@ know it is doing something.*
 
 | Dec 29 | titan-5-design-package-dec29.zip (rebuilt) | Sunny → FluidMilk | TITAN 5 with the GPU aboard: graphics tile built into the design (175 W console class, dual cooling liquid + air), measured 62.29 C peak at full load, 180 frames drawn, all nine CI scenarios passing | CRC clean; measurement recorded in the design's build notes and spec |
 | Dec 30 | fluidmilk-hold-dec30.zip — IN HOLD, NOT YET ACROSS | Sunny → FluidMilk (staged) | The whole Dec 30 build program in one packet: GOLD 1 Improved design, cloud game system + emulator rewrite work orders, Console Deck, DOOBER OS work order, UE4SS + OGRE + house game engine work orders — 16 entries with HOLD-MANIFEST.txt | Zip CRC clean, 16 entries; crosses when Captain Rick runs it into FluidMilk tonight — the count above stands at 8 until then |
+| Dec 30 | fluidmilk-hold-dec30.zip — hold updated (corrects the line above) | Sunny → FluidMilk (staged) | Irrlicht engine test work order added at the Captain's word, with its fingerprint recorded in the manifest: irrlicht-1.8.5.zip SHA-256 effb7beed3985099ce2315a959c639b4973aac8210f61e354475a84105944f3d, proven against Sunny's SourceForge copy | Zip rebuilt: CRC clean, 17 entries, hold SHA-256 131bcdd3946c81908344684e111d208c645327e277ca58a52baa6b63fbfbf98a; still IN HOLD |
 
 ## The rule of the road
 
