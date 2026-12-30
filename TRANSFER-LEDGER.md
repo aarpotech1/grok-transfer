@@ -36,6 +36,7 @@ know it is doing something.*
 | Dec 29 | titan-5-design-package-dec29.zip (refreshed) | Sunny → FluidMilk | TITAN 5 with the Captain's RAM Defrag stage aboard: L3 compaction sweep in the simulator, measured -33% spills at zero hit/miss cost, all nine CI scenarios passing | CRC clean; measurement recorded in the design's build notes |
 
 | Dec 29 | titan-5-design-package-dec29.zip (rebuilt) | Sunny → FluidMilk | TITAN 5 with the GPU aboard: graphics tile built into the design (175 W console class, dual cooling liquid + air), measured 62.29 C peak at full load, 180 frames drawn, all nine CI scenarios passing | CRC clean; measurement recorded in the design's build notes and spec |
+| Dec 30 | fluidmilk-hold-dec30.zip — IN HOLD, NOT YET ACROSS | Sunny → FluidMilk (staged) | The whole Dec 30 build program in one packet: GOLD 1 Improved design, cloud game system + emulator rewrite work orders, Console Deck, DOOBER OS work order, UE4SS + OGRE + house game engine work orders — 16 entries with HOLD-MANIFEST.txt | Zip CRC clean, 16 entries; crosses when Captain Rick runs it into FluidMilk tonight — the count above stands at 8 until then |
 
 ## The rule of the road
 
