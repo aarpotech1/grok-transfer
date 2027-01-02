@@ -2755,8 +2755,9 @@
 
   function renderVault() {
     var list = $("vaultList");
-    list.innerHTML = "";
     return vaultAll().then(function (items) {
+      /* Clear here, not before the read, so overlapping refreshes cannot double the rows. */
+      list.innerHTML = "";
       renderUsage(items);
       if (!items.length) {
         $("vaultStatus").textContent = "The vault is empty. Back up files or a bundle to keep them on this device.";
