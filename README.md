@@ -95,6 +95,8 @@ The To Grok tab has a *Send to* choice and the From Grok tab a *Received from*
 choice (the headings follow your pick, and the choice is remembered on the
 device), so a move can go Grok → FluidMilk, FluidMilk → Muse AI, or any other
 way round.
+**Replit** is also available in both choices. It is a transfer label only: files
+still move by copy, share or download, with no Replit account connection.
 
 Every transfer is noted. Each send appends a line to an on-device log —
 
