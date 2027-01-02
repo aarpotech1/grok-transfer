@@ -1,1 +1,1 @@
-{"app":"Grok Transfer","notes":["Page title now names all three: FluidMilk, Grok and Muse AI.","Master ON/OFF switch added — the whole program halts while OFF.","Opening sync — everything syncs together when the program opens and stays up to date."],"released":"2026-12-29","version":"2.17.3"}
+{"app":"Grok Transfer","notes":["Replit added to Send to and Received from.","Fixed saved Vault items appearing twice after a reload."],"released":"2027-01-02","version":"2.18.0"}
